@@ -4,7 +4,9 @@ Goal: every model gets the same tests under the same conditions, a result counts
 
 ## Status
 
-The generated tests, generator self-tests, fake-engine suite and reference model check are implemented on branch `feature/generated-tests`. The owner also approved the pinned [public benchmarks](quality-tests.md#public-benchmarks) for finalists, with separate standings. The rendering check currently verifies that probe messages appear in the correct order. Exact comparison with a model's official template remains open.
+All ten pull requests below have shipped on `main`, including the generated tests, generator self-tests, fake-engine suite and reference model check. The owner also approved the pinned [public benchmarks](quality-tests.md#public-benchmarks) for finalists, with separate standings.
+
+One item remains open: comparing the engine's rendering with the model's official chat template ([issue #21](https://github.com/opticon454/RigMetric/issues/21)). The template check currently runs the behaviour probes only.
 
 ## Why
 
@@ -65,6 +67,8 @@ The code stays in Git history.
 All quality results so far come from the dropped tests, so the test results are reset: the old ones are kept as a legacy archive and never ranked, and every model is re-tested on the new sets. Speed is re-measured with the fixed-length test.
 
 ## Pull requests
+
+All shipped.
 
 1. Validity, the scoring rule, the test version, unsupported results and carrying on after a failed step.
 2. Remove the dropped tests and archive their results.

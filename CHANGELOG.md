@@ -1,3 +1,7 @@
+## 20261209-1610
+
+- Updated the measurement plan's status: all ten planned pull requests have shipped, and the official chat template comparison is the one open item
+
 ## 20261209-1530
 
 - Updated the development guide's Go container to 1.26, the version `agent/go.mod` now requires
