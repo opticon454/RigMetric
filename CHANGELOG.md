@@ -1,3 +1,10 @@
+## 20261209-1400
+
+- Made CI run only the tests a change needs: a web or docs change no longer runs the agent tests, and a change outside the server, web, docs and agent runs only the hygiene checks. A single `CI result` check reports the outcome for branch protection
+- Dropped a duplicate TypeScript check from CI and cached the server's pip downloads. CI now takes its Go version from `agent/go.mod`
+- The server image now builds the web interface and the agent binaries once on the build machine instead of again under arm64 emulation
+- Release agent binaries are now exported from the server image build instead of six separate jobs, so the GitHub release and the server's downloads match. The image's agent builds now carry the release version instead of `dev`
+
 ## 20261209-1300
 
 - Moved the project to the RigMetric repository with a fresh history. CI now always uses GitHub-hosted runners and a PostgreSQL service, the private-runner options and the publication notes were removed, and Dependabot is configured for Actions, pip, npm, Go modules and Docker

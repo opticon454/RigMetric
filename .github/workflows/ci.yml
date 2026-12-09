@@ -1,4 +1,6 @@
 name: ci
+# One workflow so branch protection can require a single check, "CI result". The changes job picks which test jobs a change needs; skipped
+# jobs count as passed, so a docs-only or web-only pull request does not wait on agent tests it cannot affect.
 on:
   push:
     branches: [main]
@@ -11,8 +13,46 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  changes:
+    name: Changed areas
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    outputs:
+      server: ${{ steps.diff.outputs.server }}
+      agent: ${{ steps.diff.outputs.agent }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+      - id: diff
+        env:
+          EVENT: ${{ github.event_name }}
+          BEFORE: ${{ github.event.before }}
+        run: bash scripts/Get-ChangedAreas.sh "$EVENT" "$BEFORE" >> "$GITHUB_OUTPUT"
+
+  hygiene:
+    name: Repository hygiene
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+      - name: No lab-specific names, addresses or secrets
+        run: bash scripts/Test-Hygiene.sh
+      - name: Scan history for secrets without Docker access
+        run: |
+          folder=$(mktemp -d "$RUNNER_TEMP/gitleaks.XXXXXX")
+          trap 'rm -rf "$folder"' EXIT
+          curl --fail --location --retry 3 --output "$folder/gitleaks.tgz" https://github.com/gitleaks/gitleaks/releases/download/v8.30.1/gitleaks_8.30.1_linux_x64.tar.gz
+          echo "551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb  $folder/gitleaks.tgz" | sha256sum --check
+          tar -xzf "$folder/gitleaks.tgz" -C "$folder" gitleaks
+          "$folder/gitleaks" git . --redact
+
   server:
     name: Server, web and browser tests
+    needs: changes
+    if: needs.changes.outputs.server == 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 25
     services:
@@ -33,9 +73,12 @@ jobs:
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: "3.13"
+          cache: pip
+          cache-dependency-path: server/requirements.txt
+      # Needed by the e2e agent test, which builds the agent.
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
-          go-version: "1.24"
+          go-version-file: agent/go.mod
           cache-dependency-path: agent/go.sum
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
@@ -60,10 +103,10 @@ jobs:
             exit 1
           fi
       - name: Build the web interface
+        # npm run build already type-checks (tsc --noEmit) before bundling.
         working-directory: web
         run: |
           npm ci --no-audit --no-fund
-          npx tsc --noEmit
           npm run build
       - name: Run the tests
         working-directory: server
@@ -71,13 +114,15 @@ jobs:
 
   agent:
     name: Agent (Linux)
+    needs: changes
+    if: needs.changes.outputs.agent == 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
-          go-version: "1.24"
+          go-version-file: agent/go.mod
           cache-dependency-path: agent/go.sum
       - name: Format, vet and test
         working-directory: agent
@@ -88,7 +133,9 @@ jobs:
 
   agent-other-platforms:
     name: Agent (${{ matrix.os }})
-    if: ${{ github.event_name == 'pull_request' || startsWith(github.ref, 'refs/tags/') }}
+    needs: changes
+    # Pull requests only: main is only reached through a tested pull request, and these runners are the slowest to start.
+    if: github.event_name == 'pull_request' && needs.changes.outputs.agent == 'true'
     runs-on: ${{ matrix.os }}
     timeout-minutes: 20
     strategy:
@@ -99,7 +146,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
-          go-version: "1.24"
+          go-version-file: agent/go.mod
           cache-dependency-path: agent/go.sum
       - name: Vet and test
         working-directory: agent
@@ -107,20 +154,16 @@ jobs:
           go vet ./...
           go test ./...
 
-  hygiene:
-    name: Repository hygiene
+  result:
+    name: CI result
+    # The one check branch protection requires. Fails when any job failed or was cancelled; skipped jobs pass.
+    if: always()
+    needs: [changes, hygiene, server, agent, agent-other-platforms]
     runs-on: ubuntu-24.04
+    timeout-minutes: 5
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          fetch-depth: 0
-      - name: No lab-specific names, addresses or secrets
-        run: bash scripts/Test-Hygiene.sh
-      - name: Scan history for secrets without Docker access
+      - env:
+          RESULTS: ${{ join(needs.*.result, ' ') }}
         run: |
-          folder=$(mktemp -d "$RUNNER_TEMP/gitleaks.XXXXXX")
-          trap 'rm -rf "$folder"' EXIT
-          curl --fail --location --retry 3 --output "$folder/gitleaks.tgz" https://github.com/gitleaks/gitleaks/releases/download/v8.30.1/gitleaks_8.30.1_linux_x64.tar.gz
-          echo "551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb  $folder/gitleaks.tgz" | sha256sum --check
-          tar -xzf "$folder/gitleaks.tgz" -C "$folder" gitleaks
-          "$folder/gitleaks" git . --redact
+          echo "job results: $RESULTS"
+          case " $RESULTS " in *" failure "*|*" cancelled "*) exit 1;; esac
