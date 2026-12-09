@@ -10,10 +10,8 @@ This brings up the server and database with Docker, adds a host, installs the ag
 
 ## 1. Start the server
 
-Set `REPOSITORY_URL` to the repository you intend to use before running these commands.
-
 ```bash
-git clone "$REPOSITORY_URL"
+git clone https://github.com/opticon454/RigMetric.git
 cd RigMetric/deploy
 cp .env.example .env
 # edit .env: set POSTGRES_PASSWORD to a long random value

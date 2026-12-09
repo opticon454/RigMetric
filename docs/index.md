@@ -1,6 +1,6 @@
 # RigMetric documentation
 
-RigMetric runs benchmarks on the machines that have your GPUs, records every request, hardware detail and sensor reading in a database, and lets you explore the results live in a browser, through an API, or from an AI command line over MCP.
+RigMetric finds the best model, engine and GPU combination for your hardware. It runs the same speed, load and quality tests on every model and engine on the machines that have your GPUs, records every request, hardware detail and sensor reading in a database, and lets you explore the results live in a browser, through an API, or from an AI command line over MCP.
 
 ## Start here
 

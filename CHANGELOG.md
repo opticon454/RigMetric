@@ -1,3 +1,8 @@
+## 20261209-2100
+
+- Rewrote the top of the README around what RigMetric is for: the same tests on every model, engine and GPU combination, so you can find the best one for your hardware. Added the logo, with a light-text copy for dark themes, and a getting started section
+- The getting started guide clones the public repository instead of asking for its address
+
 ## 20261209-2030
 
 - Added `SECURITY.md`: vulnerabilities are reported through GitHub's private vulnerability reporting

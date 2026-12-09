@@ -1,20 +1,45 @@
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/images/Show-RigMetricLogo-Dark.png">
+    <img src="web/src/assets/Show-RigMetricLogo.png" alt="RigMetric" width="420">
+  </picture>
+</p>
+
+<p align="center"><strong>Find the best model, engine and GPU combination for your hardware.</strong></p>
+
+<p align="center">
+  <a href="https://github.com/opticon454/RigMetric/releases/latest">Latest release</a> ·
+  <a href="docs/getting-started.md">Getting started</a> ·
+  <a href="https://github.com/opticon454/RigMetric/wiki">Documentation</a> ·
+  <a href="LICENSE">Apache 2.0</a>
+</p>
+
 # RigMetric
 
-Self-hosted benchmarking, telemetry, and evaluation for local LLM infrastructure.
+Which model should you run, on which engine, on which GPUs? Leaderboards are measured on someone else's hardware, and quick tests on your own are hard to compare. Was the prompt the same? Did the chat template break? Is a two-point difference real?
 
-The proving ground for local inference. Run tests on any GPU machine, record results and telemetry in PostgreSQL, and explore them live in a web dashboard, through an API, or over MCP.
+RigMetric answers that on your own machines. A small agent runs the same speed, load and quality tests against every model and engine you point it at, with the same prompts, questions and settings each time. The server stores every request, hardware detail and sensor reading, and ranks the results by quality, by speed and by the trade-off between the two. When two results are too close to call, it says so.
 
-> Status: [v1.0.0](https://github.com/opticon454/RigMetric/releases/tag/v1.0.0) is the first public release.
+> Status: [v1.0.0](https://github.com/opticon454/RigMetric/releases/tag/v1.0.0) is the first public release. It is self-hosted and runs entirely on your own infrastructure.
 
-The [RigMetric logo](web/src/assets/Show-RigMetricLogo.png) is included as a transparent PNG.
+## Why RigMetric
+
+- **Like-for-like tests.** Speed tests aim for a fixed output length on a fixed prompt. The quality sets are generated from a published seed, so every model answers the same questions and reference answers are computed in code. Results from different test versions are never mixed.
+- **Honest comparisons.** Quality scores carry 95% intervals, and paired comparisons say when the questions cannot separate two models. Runs with too many failed or cut-off replies, the wrong output length or a broken chat template are marked invalid and left out of rankings.
+- **Your hardware, measured.** Every run records the GPUs, CPU, memory, engine build and settings, with power, temperature and clock telemetry while it runs. Pick which GPUs a test uses, and compare the same model across machines and GPU setups.
+- **Any OpenAI-compatible engine.** llama.cpp, vLLM, Ollama, llama-swap and similar servers work, and the agent finds engines running on the machine for you. Paid cloud APIs can be tested too, with cost estimates and budgets.
+- **Runs unattended.** Queue tests in order, run them now or on a schedule, and let the watchdog spot a machine that drops out. With Home Assistant it can power-cycle a hung machine.
 
 ## What it does
 
-- Runs fixed-length speed and load tests and five generated quality sets through a small agent. The quality sets cover tool calling, instruction following, coding, reasoning and long context.
-- Tests [cloud AI APIs](docs/cloud-providers.md) through a dedicated agent, with saved token prices, cost estimates and optional job and monthly budgets. Cloud calls require shared-password or multi-user access.
-- Stores every request, hardware detail and telemetry sample in PostgreSQL, with the raw record kept alongside.
-- Shows live progress, standings and comparison verdicts in the browser, with CSV and JSON exports. Earlier results remain available as legacy records.
-- Lets you queue tests in a chosen order, run them on demand or on a schedule, and detect and recover from outages.
+- Runs fixed-length speed tests (short prompts, increasing context lengths, several models at once), concurrency and cold-start load tests, and five generated quality sets: tool calling, instruction following, coding (graded in an offline sandbox), reasoning and long context. Public benchmarks are available for finalists.
+- Recommends a quality-led, a speed-led and an overall leader for each task, plots quality against speed with the best trade-offs marked, and ranks every model in standings.
+- Stores every request, hardware detail and telemetry sample in PostgreSQL, with the raw record kept alongside, and exports runs as CSV or JSON.
+- Shows live progress in the browser, and offers the same data through a REST API, an MCP server for AI command lines and a built-in AI assistant.
+- Tests [cloud AI APIs](docs/cloud-providers.md) through a dedicated agent, with saved token prices, cost estimates and optional job and monthly budgets.
+- Supports open access, one shared password or individual accounts with roles, and keeps an audit log.
+
+The agent runs on Linux and Windows, with builds for macOS. See [platforms](docs/agent.md#platforms) for what has been tested where.
 
 ## Screenshots
 
@@ -50,7 +75,13 @@ Explore shows how one model's speed changes with prompt length and across hardwa
 | `deploy/` | Docker Compose stack and images                               |
 | `docs/`   | Documentation                                                 |
 
-## Quick start (development)
+## Get started
+
+Follow [getting started](docs/getting-started.md) to bring up the server and database with Docker Compose, add a machine, install the agent from the [latest release](https://github.com/opticon454/RigMetric/releases/latest) and run a first test. The server image is `ghcr.io/opticon454/rigmetric-server`.
+
+## Development
+
+Run the server tests against a throwaway PostgreSQL:
 
 ```bash
 docker run -d --name rigmetric-pg -e POSTGRES_PASSWORD=change-me -e POSTGRES_DB=rigmetric -p 127.0.0.1:55432:5432 postgres:17-bookworm
@@ -59,7 +90,7 @@ python3 -m venv .venv && .venv/bin/pip install -e '.[test]'
 RIGMETRIC_DATABASE_URL=postgresql://postgres:change-me@127.0.0.1:55432/rigmetric .venv/bin/python -m pytest
 ```
 
-See [docs/index.md](docs/index.md) or the [wiki](https://github.com/opticon454/RigMetric/wiki) for the full documentation. The wiki is generated from `docs/`.
+See [development](docs/development.md) for the agent and web tests, and [docs/index.md](docs/index.md) or the [wiki](https://github.com/opticon454/RigMetric/wiki) for the full documentation. The wiki is generated from `docs/`.
 
 ## Licence
 
