@@ -1,5 +1,6 @@
 ## 20261209-1950
 
+- Added `scripts/Get-Screenshots.py`, which captures pages for the README with private identifiers blurred
 - Added screenshots of the recommendations, trade-off, standings, run detail and explore pages to the README, with host names blurred
 - The README status now points to the v1.0.0 release
 
