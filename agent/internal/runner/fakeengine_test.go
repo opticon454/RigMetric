@@ -14,6 +14,8 @@ import (
 	"sync"
 	"sync/atomic"
 	"testing"
+
+	"rigmetric/agent/internal/engine"
 )
 
 // fault is one way an engine can fail a test without failing the request: each must end as an invalid or unsupported run, never a score.
@@ -313,6 +315,58 @@ func TestLongContextChecksTheFallbackThinkingBudget(t *testing.T) {
 	}
 }
 
+func TestNeedleChecksDeclaredContextAndThinkingBudget(t *testing.T) {
+	for _, tc := range []struct {
+		name, thinking string
+		context, needs int
+		fallback       bool
+	}{
+		{"thinking off", "off", 40959, 40960, false},
+		{"thinking on", "on", 49151, 49152, false},
+		{"thinking fallback", "off", 40960, 49152, true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			fe := newFakeEngine(t, fault{reasonAlways: tc.fallback})
+			up := &fakeUp{}
+			c := cfg(fe.URL)
+			c.Engines[0].Context = tc.context
+			r := &Runner{Cfg: c, Up: up}
+			if err := r.Step(context.Background(), "j", "quality.needle", Message{"size": float64(1), "thinking": tc.thinking}); err != nil {
+				t.Fatal(err)
+			}
+			status, summary := finishOf(t, up)
+			want := fmt.Sprintf("the model's context (%d tokens) is smaller than the %d this test needs", tc.context, tc.needs)
+			if status != "unsupported" || !strings.Contains(reasons(summary), want) || fe.questions.Load() != 0 {
+				t.Fatalf("needle run %s %v, %d questions", status, summary, fe.questions.Load())
+			}
+			if !tc.fallback && fe.probes.Load() != 0 {
+				t.Error("known insufficient context should prevent template probes")
+			}
+		})
+	}
+}
+
+func TestNeedleReportsTheDepthOfAGradedAnswer(t *testing.T) {
+	fe := newFakeEngine(t, fault{})
+	up := &fakeUp{}
+	c := cfg(fe.URL)
+	c.Engines[0].Context = 40960
+	r := &Runner{Cfg: c, Up: up}
+	if err := r.Step(context.Background(), "j", "quality.needle", Message{"size": float64(1)}); err != nil {
+		t.Fatal(err)
+	}
+	status, summary := finishOf(t, up)
+	requests := up.of("run.samples")
+	if status != "complete" || len(requests) != 1 {
+		t.Fatalf("needle run %s %v, %d samples", status, summary, len(requests))
+	}
+	sample := requests[0]["samples"].([]engine.Sample)[0]
+	depth, ok := sample.Extra["needle_depth_percent"].(int)
+	if !sample.OK || sample.Extra["correct"] != false || !ok || depth < 0 || depth >= 100 {
+		t.Errorf("want a graded wrong answer with needle depth, got %+v", sample)
+	}
+}
+
 func TestQualityReportsEngineContextLimits(t *testing.T) {
 	for _, tc := range []struct {
 		name, engine  string
@@ -325,25 +379,27 @@ func TestQualityReportsEngineContextLimits(t *testing.T) {
 		{"llama.cpp HTTP 400", "llama-swap", fault{contextRejection: `{"error":{"code":400,"type":"exceed_context_size_error","message":"request (9100 tokens) exceeds the available context size (6144 tokens), try increasing it","n_ctx":6144,"n_prompt_tokens":9100}}`}, 1},
 		{"vLLM HTTP 400", "vllm", fault{contextRejection: `{"error":{"message":"This model's maximum context length is 6144 tokens. However, your request has 9100 input tokens."}}`}, 1},
 	} {
-		t.Run(tc.name, func(t *testing.T) {
-			fe := newFakeEngine(t, tc.f)
-			up := &fakeUp{}
-			c := cfg(fe.URL + "/v1")
-			c.Engines[0].EngineName = tc.engine
-			r := &Runner{Cfg: c, Up: up}
-			if err := r.Step(context.Background(), "j", "quality.longcontext", Message{"size": float64(2)}); err != nil {
-				t.Fatal(err)
-			}
-			status, summary := finishOf(t, up)
-			want := "the model's context (6144 tokens) is smaller than the 15360 this test needs"
-			if status != "unsupported" || !strings.Contains(reasons(summary), want) ||
-				fe.questions.Load() != tc.wantQuestions || len(up.of("run.samples")) != 0 || up.of("run.finish")[0]["scores"] != nil {
-				t.Fatalf("run %s %v, %d requests", status, summary, fe.questions.Load())
-			}
-			if tc.wantQuestions == 0 && fe.probes.Load() != 0 {
-				t.Fatal("known context should prevent template probes too")
-			}
-		})
+		for test, required := range map[string]int{"quality.longcontext": 15360, "quality.needle": 40960} {
+			t.Run(tc.name+"/"+test, func(t *testing.T) {
+				fe := newFakeEngine(t, tc.f)
+				up := &fakeUp{}
+				c := cfg(fe.URL + "/v1")
+				c.Engines[0].EngineName = tc.engine
+				r := &Runner{Cfg: c, Up: up}
+				if err := r.Step(context.Background(), "j", test, Message{"size": float64(2)}); err != nil {
+					t.Fatal(err)
+				}
+				status, summary := finishOf(t, up)
+				want := fmt.Sprintf("the model's context (6144 tokens) is smaller than the %d this test needs", required)
+				if status != "unsupported" || !strings.Contains(reasons(summary), want) ||
+					fe.questions.Load() != tc.wantQuestions || len(up.of("run.samples")) != 0 || up.of("run.finish")[0]["scores"] != nil {
+					t.Fatalf("run %s %v, %d requests", status, summary, fe.questions.Load())
+				}
+				if tc.wantQuestions == 0 && fe.probes.Load() != 0 {
+					t.Fatal("known context should prevent template probes too")
+				}
+			})
+		}
 	}
 }
 

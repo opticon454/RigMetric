@@ -58,6 +58,7 @@ export const QUALITY_SETS: Record<string, string> = {
   coding: 'Coding',
   reasoning: 'Reasoning',
   longcontext: 'Long context',
+  needle: 'Long-context needle',
 }
 export type Interval = [number, number]
 type Verdict = 'a better' | 'b better' | 'equivalent' | 'too close to call'

@@ -33,7 +33,7 @@ type member struct {
 }
 
 func init() {
-	register(Set{Name: "longcontext", Title: "Long context", MinContext: LongContextNeeds, MaxTokens: 4096, ThinkingTokens: 12288,
+	register(Set{Name: "longcontext", Title: "Long context", MinContext: LongContextNeeds, MinThinkingContext: LongContextThinkingNeeds, MaxTokens: 4096, ThinkingTokens: 12288,
 		Build: buildLongContext, Score: scoreFinal, SelfTest: selfTestFinal("longcontext")})
 }
 

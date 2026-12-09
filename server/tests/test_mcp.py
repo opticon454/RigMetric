@@ -48,7 +48,7 @@ async def test_tools_listed_and_read_tools_work(server):
         assert 'McpTag' in opts.content[0].text
         tests = await client.call_tool('list_tests', {})
         ids = {json.loads(c.text)['id'] for c in tests.content}
-        assert {'quality.coding', 'quality.longcontext', 'quality.mmlupro'} <= ids
+        assert {'quality.coding', 'quality.longcontext', 'quality.needle', 'quality.mmlupro'} <= ids
         assert 'quality.mmlu' not in ids
 
 

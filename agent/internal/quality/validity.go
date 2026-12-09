@@ -83,11 +83,14 @@ func Verdict(r Result) (string, []string) {
 //go:embed *.go grader/Dockerfile grader/*.py
 var source embed.FS
 
-// sourceHash covers the package's code (not its tests) and the sandbox Dockerfile, so any change to how questions are built or graded changes it.
-var sourceHash = func() string {
+var sourceHash = hashQualitySource("")
+var coreSourceHash = hashQualitySource("Get-NeedleQuestions.go")
+
+// hashQualitySource covers the package code and sandbox Dockerfile, excluding tests and any set-specific file named by the caller.
+func hashQualitySource(exclude string) string {
 	var names []string
 	_ = fs.WalkDir(source, ".", func(p string, d fs.DirEntry, err error) error {
-		if err == nil && !d.IsDir() && !strings.HasSuffix(p, "_test.go") {
+		if err == nil && !d.IsDir() && p != exclude && !strings.HasSuffix(p, "_test.go") {
 			names = append(names, p)
 		}
 		return nil
@@ -100,12 +103,19 @@ var sourceHash = func() string {
 		h.Write(b)
 	}
 	return hex.EncodeToString(h.Sum(nil))
-}()
+}
 
 // MethodID identifies everything that defines a quality run: the set, its questions, the request template and the code that builds and grades
 // them. Results are compared only within one method ID, so a changed test can never be mixed with the old one.
 func MethodID(set, questionsSHA, templateSHA string, revision ...string) string {
-	parts := append([]string{"quality", set, questionsSHA, templateSHA, sourceHash}, revision...)
+	codeHash := coreSourceHash
+	switch {
+	case set == "needle":
+		codeHash = sourceHash
+	case coreSourceHash == needleReleaseCoreHash:
+		codeHash = preNeedleCoreHash
+	}
+	parts := append([]string{"quality", set, questionsSHA, templateSHA, codeHash}, revision...)
 	sum := sha256.Sum256([]byte(strings.Join(parts, "\x00")))
 	return hex.EncodeToString(sum[:16])
 }

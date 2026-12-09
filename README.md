@@ -32,7 +32,7 @@ RigMetric answers that on your own machines. A small agent runs the same speed, 
 
 ## What it does
 
-- Runs fixed-length speed tests (short prompts, increasing context lengths, several models at once), concurrency and cold-start load tests, and five generated quality sets: tool calling, instruction following, coding (graded in an offline sandbox), reasoning and long context. Public benchmarks are available for finalists.
+- Runs fixed-length speed tests (short prompts, increasing context lengths, several models at once), concurrency and cold-start load tests, and six generated quality sets covering tool calling, instruction following, coding (graded in an offline sandbox), reasoning, long context and long-context needle retrieval. Public benchmarks are available for finalists.
 - Recommends a quality-led, a speed-led and an overall leader for each task, plots quality against speed with the best trade-offs marked, and ranks every model in standings.
 - Stores every request, hardware detail and telemetry sample in PostgreSQL, with the raw record kept alongside, and exports runs as CSV or JSON.
 - Shows live progress in the browser, and offers the same data through a REST API, an MCP server for AI command lines and a built-in AI assistant.

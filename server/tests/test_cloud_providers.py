@@ -412,9 +412,17 @@ async def test_changed_cloud_plans_need_new_schedule_confirmation_and_interrupte
 
 def test_non_code_quality_does_not_require_a_docker_socket():
     from app.testcatalog import BY_ID
-    for test in ('quality.tools', 'quality.instructions', 'quality.reasoning', 'quality.longcontext'):
+    for test in ('quality.tools', 'quality.instructions', 'quality.reasoning', 'quality.longcontext', 'quality.needle'):
         assert 'docker' not in BY_ID[test]['needs']
     assert 'docker' in BY_ID['quality.coding']['needs']
+
+
+@pytest.mark.parametrize('thinking, output_limit', [('off', 4096), ('on', 12288)])
+def test_needle_cloud_estimate_uses_long_prompts(thinking, output_limit):
+    from app.cloud_runs import Get_CloudEstimate
+    estimate = Get_CloudEstimate({'test': 'quality.needle', 'params': {'size': 10, 'thinking': thinking}}, {'prices': {}})
+    assert estimate['input_tokens_assumed'] == 16 * 32000
+    assert estimate['output_tokens_limit'] == output_limit
 
 
 async def test_multi_user_admins_can_configure_cloud_and_operators_can_confirm_runs(site, monkeypatch):

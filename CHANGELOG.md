@@ -1,3 +1,7 @@
+## 20261210-0712
+
+- Added `quality.needle` to test exact code retrieval at different depths in generated prompts of about 32,000 tokens.
+
 ## 20261210-0709
 
 - Added automatic version detection for benchmark runs on supported local engines when the engine profile leaves `engine_version` empty

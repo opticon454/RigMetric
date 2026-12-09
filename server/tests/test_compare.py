@@ -15,6 +15,8 @@ from tests.test_api import client
     ('quality', {'test': 'quality.gsm8k', 'template_check': {}}, True),
     ('quality', {'test': 'quality.reasoning'}, True),
     ('quality', {'test': 'quality.reasoning', 'template_check': {}}, False),
+    ('quality', {'test': 'quality.needle'}, True),
+    ('quality', {'test': 'quality.needle', 'template_check': {}}, False),
     ('speed', {'test': 'speed.short'}, True),
     ('speed', {'test': 'speed.short', 'fixed_length': True}, False),
     ('load', {'test': 'load.coldstart'}, False),

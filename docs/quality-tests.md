@@ -1,6 +1,6 @@
 # Quality tests
 
-RigMetric generates five fixed question sets and computes the reference answers in code using the published seed `20261127`. Every set self-tests before the model sees its questions. Reference answers must pass and deliberately wrong answers must fail.
+RigMetric generates six fixed question sets and computes the reference answers in code using the published seed `20261127`. Every set self-tests before the model sees its questions. Reference answers must pass and deliberately wrong answers must fail.
 
 Generated tests use shared request settings and validity checks. Public benchmarks are available for finalists and have their own Standings group.
 
@@ -15,12 +15,14 @@ The screen runs the first 100 questions in each set. Finalists run 500, starting
 | `quality.coding`       | 100    | 500       | 4,096        | 16,384      |
 | `quality.reasoning`    | 100    | 500       | 4,096        | 16,384      |
 | `quality.longcontext`  | 100    | 500       | 4,096        | 12,288      |
+| `quality.needle`       | 100    | 500       | 4,096        | 12,288      |
 
 - **Tool calling** measures tool selection and argument extraction. It generates requests for actions such as weather lookup, travel searches, currency conversion and bookings, plus parallel calls and requests that need no tool. The grader matches the exact calls and arguments after normalising values. Parallel calls may arrive in any order. A no-call request passes with a non-empty text reply and no calls.
 - **Instruction following** measures compliance with checkable writing constraints. Prompts combine requirements such as word limits, paragraph or bullet counts, required or forbidden words, capitalisation, and JSON or other formatting. The reply must pass every constraint in code.
 - **Coding** measures whether a Python function implements a written specification. Each prompt composes list or string operations, sometimes followed by a reduction, and gives a worked example. The grader runs the function against hidden cases with computed outputs in the offline sandbox.
 - **Reasoning** measures multistep arithmetic and logic. Generated questions include money, rates, calendar arithmetic, counting, ordering and truth-teller puzzles with one correct answer. The grader reads the final `Answer:` field or a bare number or single named option.
 - **Long context** measures retrieval and combination of facts from invented documents of about 7,000 words. Membership records are scattered through meeting notes. Questions compare dates or project counts, total projects, count members or link a joining year to a town. The grader reads and checks the final answer as for reasoning. The test needs 15,360 tokens of context with thinking off and 24,576 with thinking on.
+- **Long-context needle** measures exact retrieval from generated meeting notes of about 29,000 words. Each document has five distinct seven-digit inventory codes, with one code at a seeded position in each fifth of the paragraphs. The five questions share the document and each asks for one cabinet's code. Prompts are about 32,000 tokens, depending on the model's tokeniser. The test needs 40,960 tokens of context with thinking off and 49,152 with thinking on. The run report's raw requests show the code's depth as a percentage of the document and whether the answer was correct. Results from the earlier needle test stay in the [legacy archive](dashboards.md#legacy-results).
 
 ## Template check and thinking
 
@@ -36,7 +38,7 @@ The score is correct answers divided by answered questions, with a 95% Wilson in
 
 A run is invalid if more than 2% of requests fail. Generated tests are also invalid if more than 5% of answered replies are cut off or more than 5% are unreadable. A generated run where every request fails is recorded as failed. A thinking-off run is unsupported above 5% of answered replies containing reasoning. This check takes precedence over the invalidity thresholds. Invalid or unsupported results are excluded from rankings.
 
-Long context reports unsupported when the declared context is too small for the prompt and reply budget. A public run can also be unsupported if the engine's tokeniser shows that a prompt cannot fit. RigMetric uses the configured profile's context or the serving limit reported by the engine. It also recognises context rejections from engines without context metadata.
+Long context and long-context needle report unsupported when the declared context is too small for the prompt and reply budget. A public run can also be unsupported if the engine's tokeniser shows that a prompt cannot fit. RigMetric uses the configured profile's context or the serving limit reported by the engine. It also recognises context rejections from engines without context metadata.
 
 A graded run records its `method_id`, a hash of the set, the generated questions, the request template and the quality code, including the sandbox Dockerfile. Different sizes and thinking modes have different method IDs. Comparisons require the same method ID. See [dashboards](dashboards.md).
 

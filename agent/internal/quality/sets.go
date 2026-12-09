@@ -21,18 +21,19 @@ const (
 
 // Set describes one question set: how its questions are built, its reply budget and how it is graded.
 type Set struct {
-	Public         *PublicSet
-	Score          func(context.Context, Grader, Question, Reply) (Score, error)
-	Name           string
-	Title          string
-	MinContext     int  // known minimum context for the entire set
-	MaxTokens      int  // reply budget with thinking off
-	ThinkingTokens int  // reply budget with thinking on, which has to hold the reasoning as well
-	Code           bool // uses the offline scoring sandbox
-	Tools          bool // the questions offer tools, so the engine has to return the model's tool calls
-	Build          func(r *PyRandom, size int) []Question
-	Grade          func(ctx context.Context, g Grader, q Question, reply Reply) (bool, error)
-	Readable       func(reply Reply) bool // whether the reply holds an answer at all; a wrong answer is readable, a missing one is not
+	Public             *PublicSet
+	Score              func(context.Context, Grader, Question, Reply) (Score, error)
+	Name               string
+	Title              string
+	MinContext         int  // known minimum context for the entire set
+	MinThinkingContext int  // higher minimum when the set needs room for reasoning
+	MaxTokens          int  // reply budget with thinking off
+	ThinkingTokens     int  // reply budget with thinking on, which has to hold the reasoning as well
+	Code               bool // uses the offline scoring sandbox
+	Tools              bool // the questions offer tools, so the engine has to return the model's tool calls
+	Build              func(r *PyRandom, size int) []Question
+	Grade              func(ctx context.Context, g Grader, q Question, reply Reply) (bool, error)
+	Readable           func(reply Reply) bool // whether the reply holds an answer at all; a wrong answer is readable, a missing one is not
 	// SelfTest proves the set before a model sees it: every reference answer passes and a wrong answer fails.
 	SelfTest func(ctx context.Context, g Grader, qs []Question) error
 }
@@ -68,6 +69,14 @@ func (s Set) Questions(size int) []Question {
 		qs[i].Index = i
 	}
 	return qs
+}
+
+// ContextNeeds is the total context a set needs in the selected thinking mode.
+func (s Set) ContextNeeds(thinking bool) int {
+	if thinking {
+		return max(s.MinContext, s.MinThinkingContext)
+	}
+	return s.MinContext
 }
 
 // Template is the request template for every question of every set. Thinking off is greedy with a fixed seed. Thinking on, for models

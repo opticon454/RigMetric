@@ -154,7 +154,10 @@ async def test_tradeoff_leaves_out_quality_runs_that_did_not_work(client):
 async def test_plans_validate_and_catalogue(client):
     tests = (await client.get('/api/tests')).json()
     ids = {t['id'] for t in tests}
-    assert {'speed.short', 'quality.tools', 'quality.instructions', 'quality.coding', 'quality.reasoning', 'quality.longcontext', 'load.coldstart'} <= ids
+    assert {'speed.short', 'quality.tools', 'quality.instructions', 'quality.coding', 'quality.reasoning',
+            'quality.longcontext', 'quality.needle', 'load.coldstart'} <= ids
+    needle = next(t for t in tests if t['id'] == 'quality.needle')
+    assert needle['params'] == {'size': 100, 'thinking': 'off'}
     public = [t for t in tests if t['group'] == 'Public benchmarks']
     assert {t['id'] for t in public} == {
         'quality.mmlupro', 'quality.gpqa', 'quality.ifeval', 'quality.humanevalplus', 'quality.mbppplus', 'quality.bfcl',
@@ -174,7 +177,7 @@ async def test_plans_validate_and_catalogue(client):
     assert {t['id'] for t in public if 'docker' in t['needs']} == {
         'quality.ifeval', 'quality.humanevalplus', 'quality.mbppplus', 'quality.bfcl',
     }
-    assert not ids & {'quality.gsm8k', 'quality.mmlu', 'quality.lmeval', 'quality.inspect', 'quality.needle', 'agent.cli', 'agent.terminalbench', 'load.rate'}
+    assert not ids & {'quality.gsm8k', 'quality.mmlu', 'quality.lmeval', 'quality.inspect', 'agent.cli', 'agent.terminalbench', 'load.rate'}
     assert (await client.post('/api/plans', json={'name': 'p', 'steps': [{'test': 'nope'}]})).status_code == 422
     assert (await client.post('/api/plans', json={'name': '', 'steps': [{'test': 'speed.short'}]})).status_code == 422
     ok = await client.post('/api/plans', json={'name': 'order', 'steps': [{'test': 'quality.reasoning'}, {'test': 'speed.short', 'params': {'runs': 2}}]})
@@ -325,7 +328,7 @@ async def test_recommendations_show_quality_led_and_speed_led_leaders_that_follo
     assert data['leaders']['speed']['family'] == 'lean-fast'     # fastest of those within 5 points of the best
     assert data['leader_rules'] == {'readable_tps': 20, 'quality_margin': 5}
     point = data['leaders']['quality']['point']
-    assert (point['runs'], point['machines'], point['quality_sets'], data['sets_total']) == (1, 1, 2, 5)
+    assert (point['runs'], point['machines'], point['quality_sets'], data['sets_total']) == (1, 1, 2, 6)
     assert point['setups'] == [{'host': 'H1', 'gpus': 'a5000'}]
 
 

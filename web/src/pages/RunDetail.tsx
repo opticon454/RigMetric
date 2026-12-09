@@ -45,6 +45,7 @@ export default function RunDetail() {
   const telemetryRows = Get_TelemetryRows(run)
   const validity = run.summary?.validity
   const templateCheck = run.settings?.template_check
+  const showNeedleDepth = run.settings?.set === 'needle'
   const rerun = async () => {
     setRerunBusy(true)
     setRerunMessage('')
@@ -171,8 +172,16 @@ export default function RunDetail() {
         </div>
       )}
       <button type="button" onClick={() => setShowSamples(s => !s)} aria-expanded={showSamples}>{showSamples ? 'Hide' : 'Show'} the {samples.length} raw requests</button>
-      {showSamples && <div className="scroll"><table><thead><tr><th>#</th><th>Phase</th><th>OK</th><th className="r">Prompt</th><th className="r">Output</th><th className="r">TTFT ms</th><th className="r">Latency ms</th><th className="r">Prefill</th><th className="r">Decode</th><th>Error</th></tr></thead>
-        <tbody>{samples.map(s => <tr key={s.id}><td>{s.seq}</td><td>{s.phase}</td><td>{s.ok ? 'yes' : 'no'}</td><td className="r">{s.prompt_tokens ?? ''}</td><td className="r">{s.output_tokens ?? ''}</td><td className="r">{num(s.ttft_ms, 1)}</td><td className="r">{num(s.latency_ms, 1)}</td><td className="r">{num(s.prefill_tps, 1)}</td><td className="r">{num(s.decode_tps, 1)}</td><td>{s.error}</td></tr>)}</tbody></table></div>}
+      {showSamples && <div className="scroll"><table><thead><tr>
+        <th>#</th><th>Phase</th><th>OK</th><th className="r">Prompt</th><th className="r">Output</th>
+        {showNeedleDepth && <><th className="r">Needle depth</th><th>Answer correct</th></>}
+        <th className="r">TTFT ms</th><th className="r">Latency ms</th><th className="r">Prefill</th><th className="r">Decode</th><th>Error</th>
+      </tr></thead><tbody>{samples.map(s => <tr key={s.id}>
+        <td>{s.seq}</td><td>{s.phase}</td><td>{s.ok ? 'yes' : 'no'}</td><td className="r">{s.prompt_tokens ?? ''}</td><td className="r">{s.output_tokens ?? ''}</td>
+        {showNeedleDepth && <><td className="r">{s.extra?.needle_depth_percent == null ? '' : `${s.extra.needle_depth_percent}%`}</td>
+          <td>{s.ok && typeof s.extra?.correct === 'boolean' ? (s.extra.correct ? 'yes' : 'no') : ''}</td></>}
+        <td className="r">{num(s.ttft_ms, 1)}</td><td className="r">{num(s.latency_ms, 1)}</td><td className="r">{num(s.prefill_tps, 1)}</td><td className="r">{num(s.decode_tps, 1)}</td><td>{s.error}</td>
+      </tr>)}</tbody></table></div>}
     </section>
   )
 }
