@@ -1,3 +1,7 @@
+## 20261210-0750
+
+- Added a "How it works" section to the README: install the agent, how it discovers engines and models, picking a plan, running it and ranking the results
+
 ## 20261210-0712
 
 - Added `quality.needle` to test exact code retrieval at different depths in generated prompts of about 32,000 tokens.

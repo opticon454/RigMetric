@@ -30,6 +30,16 @@ RigMetric answers that on your own machines. A small agent runs the same speed, 
 - **Any OpenAI-compatible engine.** llama.cpp, vLLM, Ollama, llama-swap and similar servers work, and the agent finds engines running on the machine for you. Paid cloud APIs can be tested too, with cost estimates and budgets.
 - **Runs unattended.** Queue tests in order, run them now or on a schedule, and let the watchdog spot a machine that drops out. With Home Assistant it can power-cycle a hung machine.
 
+## How it works
+
+1. **Install the agent** on each GPU machine. It connects out to the server, so the machine needs no open inbound port.
+2. **The agent finds what you already run.** At startup and every minute while idle it probes Docker containers, your configured engines and common local ports (8080, 8000, 11434, 1234 and 8090 by default) for OpenAI-compatible and Ollama APIs. On Linux it also lists engine processes, services and installs, including stopped ones. Each engine that answers is listed with the models it serves. It also scans your model folders for GGUF and safetensors files. Discovery only reads: it never starts, stops or loads anything.
+3. **Pick a plan in the browser.** Choose machines, engines, models, GPUs and tests on Run tests, then run now, queue or schedule.
+4. **The agent runs the plan** against the model the engine is serving and streams every request, hardware detail and sensor reading back as it goes. With a `gpu_cmd` in its configuration, the agent can also restart an engine on just the GPUs you picked.
+5. **The server checks and ranks the results.** Invalid runs are flagged and left out, and the rest feed recommendations, standings and the trade-off chart.
+
+See [agent](docs/agent.md#discovery) for discovery details and [architecture](docs/architecture.md) for how the parts fit together.
+
 ## What it does
 
 - Runs fixed-length speed tests (short prompts, increasing context lengths, several models at once), concurrency and cold-start load tests, and six generated quality sets covering tool calling, instruction following, coding (graded in an offline sandbox), reasoning, long context and long-context needle retrieval. Public benchmarks are available for finalists.
