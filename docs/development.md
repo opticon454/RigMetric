@@ -60,8 +60,8 @@ The cloud client tests use local Go `httptest` servers. `tests/test_e2e_cloud.py
 When Go is unavailable on the workstation, run the agent checks in the pinned container, then build a Linux agent for the server end-to-end fixtures:
 
 ```bash
-docker run --rm -v "$PWD/agent:/src" -w /src golang:1.24-trixie sh -c 'gofmt -l .; go vet ./...; go test ./...'
-docker run --rm -v "$PWD/agent:/src" -w /src golang:1.24-trixie go build -o /src/bin/rigmetric-agent ./cmd/rigmetric-agent
+docker run --rm -v "$PWD/agent:/src" -w /src golang:1.26-trixie sh -c 'gofmt -l .; go vet ./...; go test ./...'
+docker run --rm -v "$PWD/agent:/src" -w /src golang:1.26-trixie go build -o /src/bin/rigmetric-agent ./cmd/rigmetric-agent
 export RIGMETRIC_AGENT_BIN="$PWD/agent/bin/rigmetric-agent"
 cd web && npm run build
 cd ../server && python -m pytest -q

@@ -1,3 +1,7 @@
+## 20261209-1530
+
+- Updated the development guide's Go container to 1.26, the version `agent/go.mod` now requires
+
 ## 20261209-1430
 
 - Fixed the Windows agent rejecting Linux container paths when it remaps an engine's GPU profile for Docker (`engine profile must have an absolute path`)
