@@ -1,3 +1,7 @@
+## 20261209-1500
+
+- Updated httpx2 and httpcore2 to 2.18.0 together (replaces the Dependabot pull request that bumped only httpx2)
+
 ## 20261209-1430
 
 - Fixed the Windows agent rejecting Linux container paths when it remaps an engine's GPU profile for Docker (`engine profile must have an absolute path`)
