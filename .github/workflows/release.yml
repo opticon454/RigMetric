@@ -7,8 +7,25 @@ permissions:
   contents: read
 
 jobs:
+  ci-passed:
+    name: CI passed on this commit
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      checks: read
+    steps:
+      # Only publish a commit whose latest "CI result" check succeeded. Wait for CI to finish before tagging.
+      - env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          result=$(gh api "repos/$GITHUB_REPOSITORY/commits/$GITHUB_SHA/check-runs?check_name=CI%20result" \
+            --jq '.check_runs | sort_by(.started_at) | last | .conclusion // "missing"')
+          echo "CI result on $GITHUB_SHA: $result"
+          [ "$result" = success ]
+
   image:
     name: Server image
+    needs: ci-passed
     runs-on: ubuntu-24.04
     timeout-minutes: 45
     permissions:

@@ -51,7 +51,7 @@ CI (`.github/workflows/ci.yml`) uses GitHub-hosted runners and a throwaway Postg
 - Repository hygiene runs on every change. Secret scanning downloads a pinned Gitleaks archive and verifies its checksum.
 - `CI result` is the one check for branch protection to require. It fails when any job failed or was cancelled, and treats skipped jobs as passed.
 
-The release workflow (`.github/workflows/release.yml`) runs on `v*` tags. It builds the server image once for amd64 and arm64, then exports the agent builds from the image's `downloads` stage as the release assets, so they match the image's downloads byte for byte.
+The release workflow (`.github/workflows/release.yml`) runs on `v*` tags. It first checks that the tagged commit's `CI result` check succeeded, so wait for CI on `main` to finish before tagging. It builds the server image once for amd64 and arm64, then exports the agent builds from the image's `downloads` stage as the release assets, so they match the image's downloads byte for byte.
 
 ## Testing cloud providers without paid calls
 

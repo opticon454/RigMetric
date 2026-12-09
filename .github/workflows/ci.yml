@@ -132,7 +132,8 @@ jobs:
           go test -race ./...
 
   agent-other-platforms:
-    name: Agent (${{ matrix.os }})
+    # A static name: a skipped matrix job never expands matrix.os, so it would show the raw expression.
+    name: Agent (other platforms)
     needs: changes
     # Pull requests only: main is only reached through a tested pull request, and these runners are the slowest to start.
     if: github.event_name == 'pull_request' && needs.changes.outputs.agent == 'true'
