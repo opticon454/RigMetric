@@ -6,9 +6,10 @@ from uuid import UUID
 from fastapi import HTTPException
 
 from .queries import RAM_EXPR, VALID_QUALITY_SQL
+from .testcatalog import QUALITY_SETS
 
 BUCKETS = [(8, '<=8 GB'), (16, '9-16 GB'), (24, '17-24 GB'), (32, '25-32 GB'), (64, '33-64 GB'), (128, '65-128 GB')]
-DEFAULT_SETS = ['tools', 'instructions', 'coding', 'reasoning', 'longcontext']
+DEFAULT_SETS = QUALITY_SETS
 
 
 def Get_MemoryBucket(gb):

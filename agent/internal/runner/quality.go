@@ -116,19 +116,21 @@ func (r *Runner) quality(ctx context.Context, jobID string, e config.Engine, nam
 	}
 	c := r.client(e)
 	thinking := requested == "on"
+	requiredContext := set.ContextNeeds(thinking)
 	if refusal == "" && (set.MinContext > 0 || set.Public != nil) && e.Context <= 0 {
 		probeCtx, cancel := context.WithTimeout(ctx, 30*time.Second)
 		e.Context = c.GetContextLimit(probeCtx, e.EngineName)
 		cancel()
 	}
-	if refusal == "" && e.Context > 0 && e.Context < set.MinContext {
-		status, refusal = quality.StatusUnsupported, (engine.ContextLimit{Available: e.Context, Required: set.MinContext}).Reason()
+	if refusal == "" && e.Context > 0 && e.Context < requiredContext {
+		status, refusal = quality.StatusUnsupported, (engine.ContextLimit{Available: e.Context, Required: requiredContext}).Reason()
 	}
 	settings["template_check"] = nil
 	var tc quality.TemplateCheck
 	if refusal == "" {
 		tc = r.templateCheck(ctx, e, c, thinking, set.Public == nil)
 		thinking = tc.Thinking
+		requiredContext = set.ContextNeeds(thinking)
 		settings["template_check"] = tc
 	}
 	tpl := set.Template(thinking)
@@ -143,11 +145,11 @@ func (r *Runner) quality(ctx context.Context, jobID string, e config.Engine, nam
 	switch {
 	case refusal != "":
 	case tc.ContextLimit != nil:
-		status, refusal = quality.StatusUnsupported, contextReason(*tc.ContextLimit, e.Context, set.MinContext)
+		status, refusal = quality.StatusUnsupported, contextReason(*tc.ContextLimit, e.Context, requiredContext)
 	case !tc.OK:
 		status, refusal = quality.StatusInvalid, "the template check failed: "+strings.Join(tc.Problems, "; ")
-	case name == "longcontext" && thinking && e.Context > 0 && e.Context < quality.LongContextThinkingNeeds:
-		status, refusal = quality.StatusUnsupported, (engine.ContextLimit{Available: e.Context, Required: quality.LongContextThinkingNeeds}).Reason()
+	case e.Context > 0 && e.Context < requiredContext:
+		status, refusal = quality.StatusUnsupported, (engine.ContextLimit{Available: e.Context, Required: requiredContext}).Reason()
 	case set.Tools && !tc.Tools:
 		status, refusal = quality.StatusUnsupported, "the engine did not return the model's tool call, or the model could not use the tool's result, in the template check"
 	case set.Public != nil && !thinking && tc.UnexpectedReasoning:
@@ -191,6 +193,9 @@ func (r *Runner) quality(ctx context.Context, jobID string, e config.Engine, nam
 		if len(rec.Metrics) > 0 {
 			s.Extra["metrics"] = rec.Metrics
 		}
+		if depth, ok := rec.Meta["needle_depth_percent"]; ok {
+			s.Extra["needle_depth_percent"] = depth
+		}
 		if len(rec.ToolCalls) > 0 {
 			s.Extra["tool_calls"] = rec.ToolCalls
 		}
@@ -220,7 +225,7 @@ func (r *Runner) quality(ctx context.Context, jobID string, e config.Engine, nam
 	}
 	var reasons []string
 	if res.ContextLimit != nil {
-		status, reasons = quality.StatusUnsupported, []string{contextReason(*res.ContextLimit, e.Context, set.MinContext)}
+		status, reasons = quality.StatusUnsupported, []string{contextReason(*res.ContextLimit, e.Context, requiredContext)}
 	} else if status == quality.StatusComplete {
 		status, reasons = quality.Verdict(res)
 	}

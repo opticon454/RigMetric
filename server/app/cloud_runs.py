@@ -146,10 +146,15 @@ def Get_CloudEstimate(step, engine):
         public = PUBLIC_SETS.get(test.removeprefix('quality.'))
         default_size, maximum = Get_QualitySize(test, params)
         requests = int(Get_Number('size', default_size, 1, maximum)) + 6   # the questions and the template check's probes
-        prompt, limit = {'quality.longcontext': (10500, 4096), 'quality.tools': (900, 1024), 'quality.instructions': (200, 1024)}.get(test, (400, 4096))
+        prompt, limit, thinking_limit = {
+            'quality.longcontext': (10500, 4096, 12288),
+            'quality.needle': (32000, 4096, 12288),
+            'quality.tools': (900, 1024, 16384),
+            'quality.instructions': (200, 1024, 16384),
+        }.get(test, (400, 4096, 16384))
         if public:
             prompt, limit = public[2:4]
-        inputs, output = requests * prompt, (12288 if test == 'quality.longcontext' else 16384) if thinking else limit
+        inputs, output = requests * prompt, thinking_limit if thinking else limit
         assumptions = 'Quality questions assume the typical prompt length of each set. The high estimate allows the full output limit (with thinking on, the reasoning budget) and up to four attempts.'
     if requests > 100000:
         raise HTTPException(422, 'cloud plans are limited to an estimated 100000 requests per step')

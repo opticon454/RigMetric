@@ -2,6 +2,7 @@ package quality
 
 import (
 	"context"
+	"crypto/sha256"
 	"encoding/json"
 	"fmt"
 	"net/http"
@@ -47,18 +48,10 @@ func TestWilsonMatchesThePythonValues(t *testing.T) {
 	}
 }
 
-func setHash(qs []Question) string {
-	h := ""
-	for _, q := range qs {
-		h += fmt.Sprintf("%x|%s|", questionBytes(q), q.Reference)
-	}
-	return h
-}
-
 // The same seed must give the same questions on every run and every machine, and the screen's questions are the start of the finalists'.
 func TestEverySetIsFixedAndTheScreenIsTheStartOfTheFinalistSet(t *testing.T) {
-	want := []string{"coding", "instructions", "longcontext", "reasoning", "tools"}
-	if got := strings.Join(Names(), ","); got != "bfcl,coding,gpqa,humanevalplus,ifeval,instructions,longcontext,mbppplus,mmlupro,reasoning,tools" {
+	want := []string{"coding", "instructions", "longcontext", "needle", "reasoning", "tools"}
+	if got := strings.Join(Names(), ","); got != "bfcl,coding,gpqa,humanevalplus,ifeval,instructions,longcontext,mbppplus,mmlupro,needle,reasoning,tools" {
 		t.Fatalf("sets: %s", got)
 	}
 	for _, name := range want {
@@ -66,15 +59,21 @@ func TestEverySetIsFixedAndTheScreenIsTheStartOfTheFinalistSet(t *testing.T) {
 		big := set.Questions(FinalistSize)
 		again := set.Questions(FinalistSize)
 		small := set.Questions(ScreenSize)
-		if len(big) != FinalistSize || len(small) != ScreenSize || setHash(big) != setHash(again) || setHash(small) != setHash(big[:ScreenSize]) {
-			t.Errorf("%s: sizes %d/%d, repeatable %v, screen is the prefix %v", name, len(big), len(small), setHash(big) == setHash(again), setHash(small) == setHash(big[:ScreenSize]))
+		if len(big) != FinalistSize || len(small) != ScreenSize {
+			t.Fatalf("%s: sizes %d/%d", name, len(big), len(small))
 		}
-		seen := map[string]bool{}
+		if QuestionsHash(big) != QuestionsHash(again) || QuestionsHash(small) != QuestionsHash(big[:ScreenSize]) {
+			t.Errorf("%s: questions changed between runs or sizes", name)
+		}
+		seen := map[[32]byte]bool{}
 		for i, q := range big {
 			if q.Index != i || q.Prompt == "" || q.Reference == "" {
 				t.Fatalf("%s question %d is incomplete: %+v", name, i, q)
 			}
-			key := string(questionBytes(q))
+			if q.Reference != again[i].Reference || (i < len(small) && q.Reference != small[i].Reference) {
+				t.Errorf("%s question %d: reference changed between runs or sizes", name, i)
+			}
+			key := sha256.Sum256(questionBytes(q))
 			if seen[key] && name != "longcontext" {
 				t.Errorf("%s question %d repeats an earlier one", name, i)
 			}
@@ -83,6 +82,39 @@ func TestEverySetIsFixedAndTheScreenIsTheStartOfTheFinalistSet(t *testing.T) {
 	}
 	if _, err := Get("nope"); err == nil {
 		t.Error("an unknown set must fail")
+	}
+}
+
+func TestNeedleQuestionsRetrieveDistinctCodesAcrossTheDocument(t *testing.T) {
+	set, _ := Get("needle")
+	qs := set.Questions(needleDepthBands)
+	if err := set.SelfTest(context.Background(), nil, qs); err != nil {
+		t.Fatal(err)
+	}
+	doc, _, _ := strings.Cut(qs[0].Prompt, "\n\nQuestion: ")
+	if n := countWords(doc); n < 27000 || n > 31000 {
+		t.Fatalf("the needle document has %d words", n)
+	}
+	bands := map[int]bool{}
+	for i, q := range qs {
+		qDoc, ask, _ := strings.Cut(q.Prompt, "\n\nQuestion: ")
+		_, cabinet, _ := strings.Cut(ask, "code for the ")
+		cabinet, _, _ = strings.Cut(cabinet, " cabinet?")
+		entry := fmt.Sprintf("The recorded inventory code for the %s cabinet is %s.", cabinet, q.Reference)
+		at := strings.Index(qDoc, entry)
+		depth, ok := q.Meta["needle_depth_percent"].(int)
+		if qDoc != doc || at == -1 || strings.Count(qDoc, q.Reference) != 1 || !ok || depth < 0 || depth >= 100 {
+			t.Fatalf("question %d does not match one code in the document at a valid depth", i)
+		}
+		bands[at*needleDepthBands/len(qDoc)] = true
+		wrong := qs[(i+1)%len(qs)].Reference
+		got, err := set.Score(context.Background(), nil, q, Reply{Text: "Answer: " + wrong})
+		if err != nil || got.Correct || !got.Readable {
+			t.Errorf("question %d accepted another cabinet's code or marked it unreadable: %+v (%v)", i, got, err)
+		}
+	}
+	if len(bands) != needleDepthBands {
+		t.Errorf("needles cover %d of %d depth bands", len(bands), needleDepthBands)
 	}
 }
 

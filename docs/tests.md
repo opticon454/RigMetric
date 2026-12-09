@@ -4,18 +4,19 @@ A plan is an ordered list of tests. Choose them on **Run tests**, drag them (or 
 
 ## Catalogue
 
-| Test                   | Measures                                                        | Needs                              |
-| ---------------------- | --------------------------------------------------------------- | ---------------------------------- |
-| `speed.short`          | Prompt processing and fixed-length generation on a short prompt | Endpoint                           |
-| `speed.context`        | Speed and time to first token at increasing prompt lengths      | Endpoint                           |
-| `speed.multi`          | Short-prompt speed with several models running at once          | Endpoint, multiple targets         |
-| `load.concurrency`     | Per-user and total throughput with simultaneous requests        | Endpoint                           |
-| `load.coldstart`       | Time to readiness and the first request after an engine restart | Endpoint, start/stop commands      |
-| `quality.tools`        | Tool choice, arguments, parallel calls and when to make no call | Endpoint with tool calls           |
-| `quality.instructions` | Writing with checkable constraints                              | Endpoint                           |
-| `quality.coding`       | Python functions graded by hidden tests                         | Endpoint, Docker                   |
-| `quality.reasoning`    | Word problems and logic puzzles                                 | Endpoint                           |
+| Test                   | Measures                                                        | Needs                                                                |
+| ---------------------- | --------------------------------------------------------------- | -------------------------------------------------------------------- |
+| `speed.short`          | Prompt processing and fixed-length generation on a short prompt | Endpoint                                                             |
+| `speed.context`        | Speed and time to first token at increasing prompt lengths      | Endpoint                                                             |
+| `speed.multi`          | Short-prompt speed with several models running at once          | Endpoint, multiple targets                                           |
+| `load.concurrency`     | Per-user and total throughput with simultaneous requests        | Endpoint                                                             |
+| `load.coldstart`       | Time to readiness and the first request after an engine restart | Endpoint, start/stop commands                                        |
+| `quality.tools`        | Tool choice, arguments, parallel calls and when to make no call | Endpoint with tool calls                                             |
+| `quality.instructions` | Writing with checkable constraints                              | Endpoint                                                             |
+| `quality.coding`       | Python functions graded by hidden tests                         | Endpoint, Docker                                                     |
+| `quality.reasoning`    | Word problems and logic puzzles                                 | Endpoint                                                             |
 | `quality.longcontext`  | Combining facts from invented long documents                    | Endpoint, 15,360 tokens with thinking off or 24,576 with thinking on |
+| `quality.needle`       | Retrieving exact codes from prompts of about 32,000 tokens      | Endpoint, 40,960 tokens with thinking off or 49,152 with thinking on |
 
 The **Public benchmarks** group is for finalists. It contains **MMLU-Pro (10% sample, 1,203 of 12,032 questions; scores within about 3 points of the full set)**, GPQA Diamond, IFEval, HumanEval+, MBPP+ and BFCL non-live. Add its tests individually. Set `"sample": "full"` to run all 12,032 MMLU-Pro questions with a separate method ID. The other benchmarks default to their full official sets. All default to thinking off. Use `size` only for smoke tests. IFEval, EvalPlus and BFCL need Docker, GPQA needs an authorised `HF_TOKEN`, and BFCL needs native tool calls.
 
