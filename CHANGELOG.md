@@ -1,3 +1,7 @@
+## 20261209-1610
+
+- Updated the measurement plan's status: all ten planned pull requests have shipped, and the official chat template comparison is the one open item
+
 ## 20261209-1600
 
 - The release workflow now refuses to build or publish a commit whose `CI result` check did not succeed
