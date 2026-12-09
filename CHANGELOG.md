@@ -2,6 +2,11 @@
 
 - Updated the measurement plan's status: all ten planned pull requests have shipped, and the official chat template comparison is the one open item
 
+## 20261209-1600
+
+- The release workflow now refuses to build or publish a commit whose `CI result` check did not succeed
+- Renamed the macOS and Windows agent check to `Agent (other platforms)`, so it no longer shows a raw matrix expression when skipped
+
 ## 20261209-1530
 
 - Updated the development guide's Go container to 1.26, the version `agent/go.mod` now requires
