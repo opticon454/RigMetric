@@ -1,5 +1,6 @@
 ## 20261209-1400
 
+- Dependabot now bumps httpx, httpx2 and their httpcore releases in one pull request, since each pins the other exactly
 - Made CI run only the tests a change needs: a web or docs change no longer runs the agent tests, and a change outside the server, web, docs and agent runs only the hygiene checks. A single `CI result` check reports the outcome for branch protection
 - Dropped a duplicate TypeScript check from CI and cached the server's pip downloads. CI now takes its Go version from `agent/go.mod`
 - The server image now builds the web interface and the agent binaries once on the build machine instead of again under arm64 emulation
