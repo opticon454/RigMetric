@@ -1,3 +1,9 @@
+## 20261209-2030
+
+- Added `SECURITY.md`: vulnerabilities are reported through GitHub's private vulnerability reporting
+- The new Wiki workflow publishes `docs/` to the GitHub wiki on every change to `main`, through `scripts/Convert-DocsToWiki.py`. `docs/` stays the source because the web app bundles it
+- The README links to the wiki
+
 ## 20261209-1950
 
 - Added `scripts/Get-Screenshots.py`, which captures pages for the README with private identifiers blurred

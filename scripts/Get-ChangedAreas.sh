@@ -18,5 +18,5 @@ printf 'changed: %s\n' $files >&2
 
 Test_Match() { grep -qE "$1" <<<"$files" && echo true || echo false; }
 # The web bundle includes docs/*.md, the e2e test builds the agent and the publication test loads the hygiene script.
-echo "server=$(Test_Match '^(server/|web/|docs/|agent/|scripts/Test-Hygiene\.py$|\.github/workflows/ci\.yml$)')"
+echo "server=$(Test_Match '^(server/|web/|docs/|agent/|scripts/Test-Hygiene\.py$|scripts/Convert-DocsToWiki\.py$|\.github/workflows/ci\.yml$)')"
 echo "agent=$(Test_Match '^(agent/|\.github/workflows/ci\.yml$)')"

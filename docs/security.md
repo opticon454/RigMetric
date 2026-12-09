@@ -31,4 +31,4 @@ Off by default per host, with a dry run, a cycle limit and a maintenance switch.
 
 ## Reporting a problem
 
-Until the project is public, tell the owner directly.
+Report a vulnerability privately through [GitHub's private vulnerability reporting](https://github.com/opticon454/RigMetric/security/advisories/new), not in a public issue. See [SECURITY.md](../SECURITY.md) for what to include and which versions are supported.

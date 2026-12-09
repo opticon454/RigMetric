@@ -59,7 +59,7 @@ python3 -m venv .venv && .venv/bin/pip install -e '.[test]'
 RIGMETRIC_DATABASE_URL=postgresql://postgres:change-me@127.0.0.1:55432/rigmetric .venv/bin/python -m pytest
 ```
 
-See [docs/index.md](docs/index.md) for the full documentation.
+See [docs/index.md](docs/index.md) or the [wiki](https://github.com/opticon454/RigMetric/wiki) for the full documentation. The wiki is generated from `docs/`.
 
 ## Licence
 

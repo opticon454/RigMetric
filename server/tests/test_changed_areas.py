@@ -15,6 +15,7 @@ def _git(repo, *args):
     ('web/src/pages/Recommendations.tsx', 'true', 'false'),
     ('docs/index.md', 'true', 'false'),
     ('agent/main.go', 'true', 'true'),
+    ('scripts/Convert-DocsToWiki.py', 'true', 'false'),
     ('CHANGELOG.md', 'false', 'false'),
     ('deploy/Dockerfile.server', 'false', 'false'),
 ])
