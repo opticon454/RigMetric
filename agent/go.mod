@@ -1,9 +1,9 @@
 module rigmetric/agent
 
-go 1.24
+go 1.26
 
 require (
-	github.com/coder/websocket v1.8.15
+	github.com/coder/websocket v1.8.16
 	github.com/parquet-go/parquet-go v0.25.1
 )
 
