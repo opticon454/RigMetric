@@ -68,3 +68,13 @@ cd ../server && python -m pytest -q
 ```
 
 Use the throwaway PostgreSQL and disk-backed `TMPDIR` described above. Keep protocol tests on fake endpoints and keep live credentials out of Git.
+
+## README screenshots
+
+`scripts/Get-Screenshots.py` captures pages of a running server for the README, with host names, user names, domains, IP addresses and MAC addresses blurred. It reads the private list in `scripts/.hygiene-private` and refuses to run without it. It needs Python Playwright and its Chromium (`pip install playwright` and `playwright install chromium`).
+
+```bash
+python3 scripts/Get-Screenshots.py https://rigmetric.example docs/images Show-Recommendations=/recommendations Show-TradeOff=/dashboard Show-Standings=/standings Show-RunDetail=/runs/<run-id> 'Show-Explore=/explore?family=<family>'
+```
+
+Add `#full` to a path for a full-page capture. Set `RM_USER` and `RM_PASS` to sign in on a server that needs it. Look at every image before committing it: the blur only covers text that matches the list.

@@ -1,3 +1,9 @@
+## 20261209-1950
+
+- Added `scripts/Get-Screenshots.py`, which captures pages for the README with private identifiers blurred
+- Added screenshots of the recommendations, trade-off, standings, run detail and explore pages to the README, with host names blurred
+- The README status now points to the v1.0.0 release
+
 ## 20261209-1630
 
 - The template check now compares the engine's rendered prompt with the model's official chat template, rendered in the offline sandbox, where the engine shares both (llama.cpp). A difference makes the run invalid. This changes the quality test version, so new quality results are not compared with earlier ones
