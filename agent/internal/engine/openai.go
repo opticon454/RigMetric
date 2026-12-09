@@ -392,3 +392,18 @@ func (c *Client) ApplyTemplate(ctx context.Context, messages []map[string]interf
 	ok = c.queryModel(ctx, "", "/apply-template", map[string]interface{}{"messages": messages}, &out)
 	return out.Prompt, ok && out.Prompt != ""
 }
+
+// GetChatTemplate reads the chat template a llama.cpp-style server loaded with the model, with its BOS and EOS tokens (GET /props). ok is
+// false when the server does not share it.
+func (c *Client) GetChatTemplate(ctx context.Context) (template, bos, eos string, ok bool) {
+	if c.Kind != "" {
+		return "", "", "", false
+	}
+	var out struct {
+		Template string `json:"chat_template"`
+		BOS      string `json:"bos_token"`
+		EOS      string `json:"eos_token"`
+	}
+	ok = c.queryModel(ctx, "", "/props", nil, &out)
+	return out.Template, out.BOS, out.EOS, ok && out.Template != ""
+}
