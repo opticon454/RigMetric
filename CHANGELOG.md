@@ -1,3 +1,7 @@
+## 20261209-1430
+
+- Fixed the Windows agent rejecting Linux container paths when it remaps an engine's GPU profile for Docker (`engine profile must have an absolute path`)
+
 ## 20261209-1300
 
 - Moved the project to the RigMetric repository with a fresh history. CI now always uses GitHub-hosted runners and a PostgreSQL service, the private-runner options and the publication notes were removed, and Dependabot is configured for Actions, pip, npm, Go modules and Docker
