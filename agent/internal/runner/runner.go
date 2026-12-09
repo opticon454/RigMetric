@@ -191,7 +191,10 @@ func (r *Runner) clientError() error {
 	return nil
 }
 
-func (r *Runner) runMeta(e config.Engine, kind string, settings Message) Message {
+func (r *Runner) runMeta(ctx context.Context, e config.Engine, c *engine.Client, kind string, settings Message) Message {
+	if e.EngineVersion == "" && e.ProviderID == "" {
+		e.EngineVersion = c.GetEngineVersion(ctx, e.EngineName)
+	}
 	hw := Message{}
 	if r.Hardware != nil && e.ProviderID == "" {
 		hw = r.Hardware()
@@ -353,7 +356,7 @@ func (r *Runner) speed(ctx context.Context, jobID string, e config.Engine, lengt
 		if actual == 0 {
 			settings["prompt_tokens_estimated"] = true
 		}
-		id, err := r.Up.StartRun(ctx, jobID, r.runMeta(e, "speed", settings))
+		id, err := r.Up.StartRun(ctx, jobID, r.runMeta(ctx, e, c, "speed", settings))
 		if err != nil {
 			return err
 		}
@@ -480,7 +483,7 @@ func (r *Runner) speedMulti(ctx context.Context, jobID string, p Message) error 
 			if actual == 0 {
 				settings["prompt_tokens_estimated"] = true
 			}
-			id, err := r.Up.StartRun(ctx, jobID, r.runMeta(e, "speed", settings))
+			id, err := r.Up.StartRun(ctx, jobID, r.runMeta(ctx, e, c, "speed", settings))
 			if err != nil {
 				barrier.Done()
 				results[idx] = err
@@ -581,7 +584,7 @@ func (r *Runner) concurrency(ctx context.Context, jobID string, e config.Engine,
 		for w := 0; w < intParam(p, "warmup", 1); w++ { // warm-up requests are not recorded
 			c.Measure(ctx, engine.Request{Prompt: buildPrompt(chars), MaxTokens: out, IgnoreEOS: true}, -1, "warmup")
 		}
-		id, err := r.Up.StartRun(ctx, jobID, r.runMeta(e, "load", Message{"mode": "concurrency", "concurrency": level, "requests": total, "output_tokens": out, "prompt_tokens_actual": actual}))
+		id, err := r.Up.StartRun(ctx, jobID, r.runMeta(ctx, e, c, "load", Message{"mode": "concurrency", "concurrency": level, "requests": total, "output_tokens": out, "prompt_tokens_actual": actual}))
 		if err != nil {
 			return err
 		}
@@ -657,7 +660,7 @@ func (r *Runner) coldStart(ctx context.Context, jobID string, e config.Engine, p
 	c := r.client(e)
 	repeats, out := intParam(p, "repeats", 3), intParam(p, "output_tokens", 64)
 	chars := intParam(p, "prompt_tokens", 256) * 4
-	id, err := r.Up.StartRun(ctx, jobID, r.runMeta(e, "load", Message{"mode": "coldstart", "repeats": repeats, "output_tokens": out}))
+	id, err := r.Up.StartRun(ctx, jobID, r.runMeta(ctx, e, c, "load", Message{"mode": "coldstart", "repeats": repeats, "output_tokens": out}))
 	if err != nil {
 		return err
 	}
