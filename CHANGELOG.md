@@ -1,3 +1,7 @@
+## 20261209-1430
+
+- Fixed the Windows agent rejecting Linux container paths when it remaps an engine's GPU profile for Docker (`engine profile must have an absolute path`)
+
 ## 20261209-1400
 
 - Dependabot now bumps httpx, httpx2 and their httpcore releases in one pull request, since each pins the other exactly

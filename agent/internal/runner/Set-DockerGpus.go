@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"os"
 	"os/exec"
+	"path"
 	"path/filepath"
 	"regexp"
 	"strings"
@@ -188,7 +189,8 @@ func setDockerGPUProfile(service map[string]interface{}, folder, container strin
 	if profile == "" {
 		return nil
 	}
-	if !filepath.IsAbs(profile) {
+	// Container paths are POSIX even when the agent runs on Windows, so they use path, not filepath.
+	if !path.IsAbs(profile) {
 		return fmt.Errorf("engine profile must have an absolute path")
 	}
 	volumes, _ := service["volumes"].([]interface{})
@@ -197,12 +199,17 @@ func setDockerGPUProfile(service map[string]interface{}, folder, container strin
 		mount, _ := volume.(map[string]interface{})
 		target, _ := mount["target"].(string)
 		host, _ := mount["source"].(string)
-		if mount["type"] != "bind" || !filepath.IsAbs(host) || !filepath.IsAbs(target) {
+		if mount["type"] != "bind" || !filepath.IsAbs(host) || !path.IsAbs(target) {
 			continue
 		}
-		rel, e := filepath.Rel(target, profile)
-		if e == nil && rel != ".." && !strings.HasPrefix(rel, ".."+string(os.PathSeparator)) && len(target) > longest {
-			source, longest = filepath.Join(host, rel), len(target)
+		target = path.Clean(target)
+		clean := path.Clean(profile)
+		rel, inside := strings.CutPrefix(clean, strings.TrimSuffix(target, "/")+"/")
+		if clean == target {
+			rel, inside = "", true
+		}
+		if inside && len(target) > longest {
+			source, longest = filepath.Join(host, filepath.FromSlash(rel)), len(target)
 		}
 	}
 	if source == "" {
@@ -231,8 +238,8 @@ func setDockerGPUProfile(service map[string]interface{}, folder, container strin
 	if err != nil {
 		return err
 	}
-	path := filepath.Join(folder, container+"-profile.json")
-	if err = os.WriteFile(path, raw, 0600); err != nil {
+	copied := filepath.Join(folder, container+"-profile.json")
+	if err = os.WriteFile(copied, raw, 0600); err != nil {
 		return err
 	}
 	updated := make([]interface{}, 0, len(volumes)+1)
@@ -242,7 +249,7 @@ func setDockerGPUProfile(service map[string]interface{}, folder, container strin
 			updated = append(updated, volume)
 		}
 	}
-	service["volumes"] = append(updated, map[string]interface{}{"type": "bind", "source": path, "target": profile, "read_only": true})
+	service["volumes"] = append(updated, map[string]interface{}{"type": "bind", "source": copied, "target": profile, "read_only": true})
 	return nil
 }
 
