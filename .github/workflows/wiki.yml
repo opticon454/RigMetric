@@ -1,0 +1,39 @@
+name: Wiki
+
+# Publishes docs/ to the GitHub wiki. docs/ stays the source because the web app bundles it.
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'docs/**'
+      - 'scripts/Convert-DocsToWiki.py'
+      - '.github/workflows/wiki.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: wiki
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    name: Publish the wiki
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: ${{ github.repository }}.wiki
+          path: wiki
+      - name: Convert the docs
+        run: python3 scripts/Convert-DocsToWiki.py docs wiki "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/blob/main"
+      - name: Push the wiki
+        working-directory: wiki
+        run: |
+          git add -A
+          if git diff --cached --quiet; then echo 'The wiki is up to date.'; exit 0; fi
+          git -c user.name='github-actions[bot]' -c user.email='41898282+github-actions[bot]@users.noreply.github.com' commit -qm "Update from $GITHUB_SHA"
+          git push

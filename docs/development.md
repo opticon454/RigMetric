@@ -78,3 +78,7 @@ python3 scripts/Get-Screenshots.py https://rigmetric.example docs/images Show-Re
 ```
 
 Add `#full` to a path for a full-page capture. Set `RM_USER` and `RM_PASS` to sign in on a server that needs it. Look at every image before committing it: the blur only covers text that matches the list.
+
+## Wiki
+
+The [wiki](https://github.com/opticon454/RigMetric/wiki) is generated from `docs/` by the Wiki workflow on every change to `main`, using `scripts/Convert-DocsToWiki.py`. Edit `docs/`, never the wiki: the web app bundles `docs/` for its Docs page, and the next sync overwrites wiki edits.
