@@ -4,9 +4,9 @@ Goal: every model gets the same tests under the same conditions, a result counts
 
 ## Status
 
-All ten pull requests below have shipped on `main`, including the generated tests, generator self-tests, fake-engine suite and reference model check. The owner also approved the pinned [public benchmarks](quality-tests.md#public-benchmarks) for finalists, with separate standings.
+The plan is complete. All ten pull requests below have shipped on `main`, including the generated tests, generator self-tests, fake-engine suite and reference model check. The owner also approved the pinned [public benchmarks](quality-tests.md#public-benchmarks) for finalists, with separate standings.
 
-One item remains open: comparing the engine's rendering with the model's official chat template ([issue #21](https://github.com/opticon454/RigMetric/issues/21)). The template check currently runs the behaviour probes only.
+The template check now compares the engine's rendering with the model's official chat template, where the engine shares both, as described in [quality tests](quality-tests.md#template-check-and-thinking).
 
 ## Why
 

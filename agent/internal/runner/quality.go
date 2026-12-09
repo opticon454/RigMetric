@@ -40,7 +40,11 @@ func (r *Runner) templateCheck(ctx context.Context, e config.Engine, c engine.Mo
 	if r.checks == nil || r.checksJob != r.jobID {
 		r.checks, r.checksJob = map[string]quality.TemplateCheck{}, r.jobID
 	}
-	tc := quality.CheckTemplate(ctx, c, thinking, allowThinkingFallback)
+	var g quality.Grader
+	if r.Grader != nil || r.Docker {
+		g, _ = r.grader(ctx) // without a sandbox the check still runs, comparing message order only
+	}
+	tc := quality.CheckTemplate(ctx, c, g, thinking, allowThinkingFallback)
 	r.checks[key] = tc
 	return tc
 }

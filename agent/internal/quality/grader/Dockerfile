@@ -3,7 +3,7 @@ FROM python:3.13-slim-trixie
 RUN pip install --no-cache-dir --no-deps evalplus==0.3.1 \
     && pip install --no-cache-dir numpy==2.3.4 psutil==7.2.1 appdirs==1.4.4 wget==3.2 tempdir==0.7.1 \
         tree-sitter==0.25.2 tree-sitter-python==0.25.0 datasets==4.4.2 termcolor==3.2.0 tqdm==4.67.1 \
-        absl-py==2.3.1 langdetect==1.0.9 immutabledict==4.2.2 nltk==3.9.2
+        absl-py==2.3.1 langdetect==1.0.9 immutabledict==4.2.2 nltk==3.9.2 jinja2==3.1.6
 ENV PYTHONPATH=/opt/benchmarks NLTK_DATA=/opt/nltk_data
 ADD https://raw.githubusercontent.com/google-research/google-research/e6890f85757dd84e27ca6df2dd30651dafad28e0/instruction_following_eval/evaluation_lib.py /opt/benchmarks/instruction_following_eval/evaluation_lib.py
 ADD https://raw.githubusercontent.com/google-research/google-research/e6890f85757dd84e27ca6df2dd30651dafad28e0/instruction_following_eval/instructions.py /opt/benchmarks/instruction_following_eval/instructions.py

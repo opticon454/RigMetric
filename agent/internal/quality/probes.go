@@ -2,9 +2,12 @@ package quality
 
 import (
 	"context"
+	_ "embed"
 	"encoding/json"
 	"fmt"
+	"strconv"
 	"strings"
+	"time"
 
 	"rigmetric/agent/internal/engine"
 )
@@ -18,7 +21,7 @@ type TemplateCheck struct {
 	UnexpectedReasoning bool                 `json:"-"`
 	ContextLimit        *engine.ContextLimit `json:"-"`
 	Thinking            bool                 `json:"thinking"`  // the mode the probes, and so the questions, ran in
-	Rendering           string               `json:"rendering"` // "matched", "not exposed by the engine", or what was wrong
+	Rendering           string               `json:"rendering"` // "matched the official template", a note on what could not be checked, or what was wrong
 	Probes              []Probe              `json:"probes"`
 	Problems            []string             `json:"problems,omitempty"`
 }
@@ -35,6 +38,14 @@ type Renderer interface {
 	ApplyTemplate(ctx context.Context, messages []map[string]interface{}) (string, bool)
 }
 
+// TemplateSource is an engine that shares the chat template it loaded with the model (llama.cpp's /props).
+type TemplateSource interface {
+	GetChatTemplate(ctx context.Context) (template, bos, eos string, ok bool)
+}
+
+//go:embed grader/Invoke-ChatTemplate.py
+var chatTemplateRenderer string
+
 var probeWeather = map[string]interface{}{"type": "function", "function": map[string]interface{}{"name": "lookup_weather", "description": "Look up the current weather in a city.",
 	"parameters": map[string]interface{}{"type": "object", "properties": map[string]interface{}{"city": map[string]interface{}{"type": "string", "description": "City name"}}, "required": []string{"city"}}}}
 
@@ -50,7 +61,8 @@ func clip(s string) string {
 }
 
 // CheckTemplate runs the probes. Generated tests can fall back to thinking on when the model reasons despite the switch.
-func CheckTemplate(ctx context.Context, c engine.ModelClient, thinking, allowThinkingFallback bool) TemplateCheck {
+// g is the sandbox for rendering the official chat template; without it (nil, or no Docker) only the message order is checked.
+func CheckTemplate(ctx context.Context, c engine.ModelClient, g Grader, thinking, allowThinkingFallback bool) TemplateCheck {
 	var tc TemplateCheck
 	ask := func(messages []map[string]interface{}, tools []map[string]interface{}, on bool) engine.Completion {
 		budget := 256
@@ -115,7 +127,8 @@ func CheckTemplate(ctx context.Context, c engine.ModelClient, thinking, allowThi
 	renderOK := true
 	if rd, ok := c.(Renderer); ok {
 		parts := []string{"RENDER-SYSTEM-7Q", "RENDER-USER-ONE-4K", "RENDER-ASSISTANT-2M", "RENDER-USER-TWO-9P"}
-		if prompt, ok := rd.ApplyTemplate(ctx, []map[string]interface{}{msg("system", parts[0]), msg("user", parts[1]), msg("assistant", parts[2]), msg("user", parts[3])}); ok {
+		conversation := []map[string]interface{}{msg("system", parts[0]), msg("user", parts[1]), msg("assistant", parts[2]), msg("user", parts[3])}
+		if prompt, ok := rd.ApplyTemplate(ctx, conversation); ok {
 			at, missing := 0, ""
 			for _, p := range parts {
 				i := strings.Index(prompt[at:], p)
@@ -126,8 +139,9 @@ func CheckTemplate(ctx context.Context, c engine.ModelClient, thinking, allowThi
 				at += i + len(p)
 			}
 			renderOK = missing == ""
-			tc.Rendering = "matched"
-			if !renderOK {
+			if renderOK {
+				tc.Rendering, renderOK = officialRendering(ctx, c, g, conversation, prompt)
+			} else {
 				tc.Rendering = "the rendered prompt lost or reordered a message (" + strings.ToLower(strings.TrimPrefix(missing, "RENDER-")) + ")"
 			}
 			add("rendering", renderOK, tc.Rendering)
@@ -146,4 +160,55 @@ func CheckTemplate(ctx context.Context, c engine.ModelClient, thinking, allowThi
 		}
 	}
 	return tc
+}
+
+// officialRendering compares the engine's rendered prompt with the model's official chat template, rendered in the sandbox the way Hugging
+// Face transformers renders it. It fails only on a real difference: a template or sandbox that is unavailable is noted, not failed.
+func officialRendering(ctx context.Context, c engine.ModelClient, g Grader, messages []map[string]interface{}, prompt string) (string, bool) {
+	const unchecked = "messages in order; official template not checked: "
+	src, isSource := c.(TemplateSource)
+	scorer, isScorer := g.(publicGrader)
+	if !isSource || !isScorer {
+		return unchecked + "it needs the model's template from the engine and the Docker sandbox", true
+	}
+	tmpl, bos, eos, ok := src.GetChatTemplate(ctx)
+	if !ok {
+		return unchecked + "the engine did not share the model's chat template", true
+	}
+	payload, err := json.Marshal(map[string]interface{}{"template": tmpl, "bos": bos, "eos": eos, "now": time.Now().Format(time.RFC3339), "messages": messages})
+	if err != nil {
+		return unchecked + err.Error(), true
+	}
+	var out struct {
+		Prompt   string `json:"prompt"`
+		Error    string `json:"error"`
+		Rejected bool   `json:"rejected"`
+	}
+	if err = scorer.RunOfficial(ctx, chatTemplateRenderer, payload, &out); err != nil {
+		return unchecked + clip(err.Error()), true
+	}
+	if out.Error != "" {
+		// A template that refuses the probe conversation (for example a system message) cannot be compared on it.
+		return unchecked + "the official template could not render the probe conversation: " + clip(out.Error), true
+	}
+	// Engines add BOS and EOS when tokenising, so their rendered prompt may leave them out.
+	trim := func(s string) string {
+		if bos != "" {
+			s = strings.TrimPrefix(s, bos)
+		}
+		if eos != "" {
+			s = strings.TrimSuffix(s, eos)
+		}
+		return s
+	}
+	want, got := trim(out.Prompt), trim(prompt)
+	if want == got {
+		return "matched the official template", true
+	}
+	i := 0
+	for i < len(want) && i < len(got) && want[i] == got[i] {
+		i++
+	}
+	snip := func(s string) string { return strconv.Quote(s[i:min(len(s), i+40)]) }
+	return fmt.Sprintf("differs from the official template at character %d: expected %s, the engine rendered %s", i, snip(want), snip(got)), false
 }

@@ -1,3 +1,7 @@
+## 20261209-1630
+
+- The template check now compares the engine's rendered prompt with the model's official chat template, rendered in the offline sandbox, where the engine shares both (llama.cpp). A difference makes the run invalid. This changes the quality test version, so new quality results are not compared with earlier ones
+
 ## 20261209-1610
 
 - Updated the measurement plan's status: all ten planned pull requests have shipped, and the official chat template comparison is the one open item

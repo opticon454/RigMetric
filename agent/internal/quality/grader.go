@@ -18,7 +18,7 @@ import (
 var graderDockerfile string
 
 // GraderImage is the sandbox image's name. Its tag changes whenever the Dockerfile changes.
-const GraderImage = "rigmetric-grader:2"
+const GraderImage = "rigmetric-grader:3"
 
 // Grader runs a Python program and reports whether it exited cleanly (every assertion passed).
 type Grader interface {
