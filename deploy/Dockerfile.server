@@ -1,5 +1,6 @@
 # Server image: web interface built in a Node stage, then served by the Python server on Debian trixie (slim).
-FROM node:26-trixie-slim AS web
+# The web and agent stages produce platform-independent output, so they run once on the build machine instead of under QEMU per platform.
+FROM --platform=$BUILDPLATFORM node:26-trixie-slim AS web
 WORKDIR /src/web
 COPY web/package.json web/package-lock.json ./
 RUN npm ci --no-audit --no-fund
@@ -7,7 +8,7 @@ COPY web/ ./
 COPY docs/ ../docs/
 RUN npm run build
 
-FROM golang:1.27-trixie AS agent
+FROM --platform=$BUILDPLATFORM golang:1.27-trixie AS agent
 WORKDIR /src/agent
 COPY agent/go.mod agent/go.sum* ./
 RUN go mod download
@@ -23,6 +24,10 @@ RUN set -e; \
     done
 COPY docs/THIRD_PARTY_NOTICES.md /out/THIRD_PARTY_NOTICES.md
 RUN echo "${VERSION}" > /out/VERSION && cd /out && sha256sum * > SHA256SUMS
+
+# The release workflow exports this stage as the GitHub release assets, so they match the image's downloads byte for byte.
+FROM scratch AS downloads
+COPY --from=agent /out /
 
 FROM debian:trixie-slim AS cloud-agent
 ARG TARGETARCH

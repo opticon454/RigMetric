@@ -44,7 +44,14 @@ Run `scripts/Get-Coverage.sh` from the repo root. It runs the server tests with 
 
 ## CI runners
 
-CI uses GitHub-hosted runners and a throwaway PostgreSQL 17 service on loopback. Native macOS and Windows agent tests run on pull requests and tags. Secret scanning downloads a pinned Gitleaks archive and verifies its checksum. Manual CI runs are also available.
+CI (`.github/workflows/ci.yml`) uses GitHub-hosted runners and a throwaway PostgreSQL 17 service on loopback. It runs on pull requests, pushes to `main` and manual runs.
+
+- `scripts/Get-ChangedAreas.sh` picks the test jobs a change needs. Server, web and browser tests run for changes under `server/`, `web/`, `docs/` or `agent/`. Agent tests run for changes under `agent/`. A manual run, or a push with no usable base, runs everything. Add a path there when a test starts reading a new folder.
+- Native macOS and Windows agent tests run on pull requests that change the agent.
+- Repository hygiene runs on every change. Secret scanning downloads a pinned Gitleaks archive and verifies its checksum.
+- `CI result` is the one check for branch protection to require. It fails when any job failed or was cancelled, and treats skipped jobs as passed.
+
+The release workflow (`.github/workflows/release.yml`) runs on `v*` tags. It builds the server image once for amd64 and arm64, then exports the agent builds from the image's `downloads` stage as the release assets, so they match the image's downloads byte for byte.
 
 ## Testing cloud providers without paid calls
 
