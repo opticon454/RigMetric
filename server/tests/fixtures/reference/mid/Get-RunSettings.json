@@ -1,0 +1,139 @@
+{
+  "source_commit": "e2ec8a1c8108120142c8165e655c3a9c0e145fe2",
+  "model": "qwen3.6-35b-a3b-ud-q4_k_xl",
+  "label": "Qwen3.6-35B-A3B UD-Q4_K_XL on RTX A5000 24GB",
+  "max_output_tokens": 8192,
+  "levels": [
+    1,
+    2
+  ],
+  "n": 3,
+  "seed": 1,
+  "max_ctx_tokens": 12000,
+  "started": "2026-11-09T23:25:05.522476+00:00",
+  "reference": "unmodified LocalBench SMB public split; transport maps its mlx-community alias to the native model; raw requests and replies retained",
+  "parallelism": "one request per GPU host; hosts may run independently",
+  "reasoning_budget": 128,
+  "reasoning_effort": "engine default",
+  "finished": "2026-11-09T23:31:20.876376+00:00",
+  "request_profiles": {
+    "local_bench": {
+      "requests": 9,
+      "max_tokens": [
+        128,
+        256,
+        512
+      ],
+      "temperatures": [
+        0.0,
+        0.7
+      ],
+      "truncated_replies": 0,
+      "empty_final_replies": 0
+    },
+    "localbench_smb": {
+      "requests": 90,
+      "max_tokens": [
+        250,
+        300,
+        500,
+        800
+      ],
+      "temperatures": [
+        0.1
+      ],
+      "truncated_replies": 1,
+      "empty_final_replies": 0
+    }
+  },
+  "limits": "One fixed profile per model. These results do not establish a model ranking.",
+  "hardware": {
+    "cpu_models": [
+      "13th Gen Intel(R) Core(TM) i9-13900K"
+    ],
+    "architecture": "x86_64",
+    "os_memory_total_kib": 131353360,
+    "memory_modules": [
+      {
+        "size": "32 GB",
+        "reported_speed": "3600 MT/s",
+        "manufacturer": "ExampleCorp",
+        "part_number": "EXAMPLE-PART",
+        "configured_speed": "3600 MT/s"
+      },
+      {
+        "size": "32 GB",
+        "reported_speed": "3600 MT/s",
+        "manufacturer": "ExampleCorp",
+        "part_number": "EXAMPLE-PART",
+        "configured_speed": "3600 MT/s"
+      },
+      {
+        "size": "32 GB",
+        "reported_speed": "3600 MT/s",
+        "manufacturer": "ExampleCorp",
+        "part_number": "EXAMPLE-PART",
+        "configured_speed": "3600 MT/s"
+      },
+      {
+        "size": "32 GB",
+        "reported_speed": "3600 MT/s",
+        "manufacturer": "ExampleCorp",
+        "part_number": "EXAMPLE-PART",
+        "configured_speed": "3600 MT/s"
+      }
+    ],
+    "available_gpus": [
+      {
+        "name": "NVIDIA GeForce RTX 3060",
+        "driver": "000.00",
+        "memory_mib": 12288
+      },
+      {
+        "name": "NVIDIA RTX A5000",
+        "driver": "000.00",
+        "memory_mib": 24564
+      }
+    ],
+    "selected_gpu": "NVIDIA RTX A5000",
+    "kernel": "0.0.0-example",
+    "kernel_taint_before": 12289,
+    "kernel_taint_after": 12289,
+    "cpu0_max_freq_khz": 5400000,
+    "same_boot_before_after": true,
+    "same_kernel_before_after": true,
+    "driver_unchanged": true,
+    "matching_kernel_fault_entries": 0,
+    "context_capacity_tokens": 131072,
+    "parallel_slots": 1,
+    "engine": "example-engine",
+    "engine_source_commit": "0000000000000000000000000000000000000000",
+    "engine_source_dirty": true,
+    "engine_binary_sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+    "engine_wrapper_sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+    "kv_configuration": {
+      "type": "int8",
+      "resident_tokens": 32768
+    },
+    "scope": "This bounded run does not establish a fix for a pre-existing stability issue."
+  },
+  "code_execution": "Remote container sandbox; insecure local runner disabled.",
+  "transport_audit": {
+    "http_requests": 147,
+    "http_errors": 0,
+    "truncated_replies": 1,
+    "empty_final_replies": 0,
+    "prompt_tokens_min": 31,
+    "prompt_tokens_max": 17492
+  },
+  "request_max_tokens": [
+    128,
+    250,
+    256,
+    300,
+    500,
+    512,
+    800,
+    8192
+  ]
+}

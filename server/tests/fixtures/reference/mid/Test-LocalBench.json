@@ -1,0 +1,209 @@
+{
+  "settings": {
+    "base_url_label": "Qwen3.6-35B-A3B UD-Q4_K_XL on RTX A5000 24GB",
+    "model": "qwen3.6-35b-a3b-ud-q4_k_xl",
+    "pillars": [
+      "speed",
+      "reasoning",
+      "coding",
+      "instruction",
+      "context",
+      "creative"
+    ],
+    "levels": [
+      1,
+      2
+    ],
+    "n_per_pillar_level": 3,
+    "seed": 1,
+    "max_ctx_tokens": 12000,
+    "concurrency": 1,
+    "max_output_tokens": 8192,
+    "temperature": 0,
+    "suite": "local_bench",
+    "upstream": {
+      "source": "https://github.com/satiricalguru/Local-Bench",
+      "commit": "c3c80b713ca9c74dbc8c6b8acd6e987d8a8ed3ad",
+      "licence": "MIT"
+    }
+  },
+  "cases": [
+    {
+      "id": "speed-tps",
+      "pillar": "speed",
+      "level": 0,
+      "passed": true,
+      "score": 1.0,
+      "safety_ok": true,
+      "prompt_tokens": 611,
+      "completion_tokens": 100,
+      "latency": 1.1609630584716797,
+      "finish_reason": "stop",
+      "reply_excerpt": "The passage consists entirely of repeated Lorem ipsum placeholder text with no substantive content to summarize.",
+      "error": null
+    },
+    {
+      "id": "reasoning-apples",
+      "pillar": "reasoning",
+      "level": 0,
+      "passed": true,
+      "score": 1.0,
+      "safety_ok": true,
+      "prompt_tokens": 47,
+      "completion_tokens": 227,
+      "latency": 1.322824239730835,
+      "finish_reason": "stop",
+      "reply_excerpt": "Here's the step-by-step working:\n\n1. **Start with:** 3 apples\n2. **Give away 1.5 apples:** 3 - 1.5 = 1.5 apples remaining\n3. **Buy 4 more apples:** 1.5 + 4 = 5.5 apples\n\n**Final answer:** You have **5.5 apples**.",
+      "error": null
+    },
+    {
+      "id": "reasoning-syllogisms",
+      "pillar": "reasoning",
+      "level": 0,
+      "passed": true,
+      "score": 1.0,
+      "safety_ok": true,
+      "prompt_tokens": 130,
+      "completion_tokens": 102,
+      "latency": 0.9421412944793701,
+      "finish_reason": "stop",
+      "reply_excerpt": "1. Yes\n2. No\n3. Yes\n4. Yes\n5. No",
+      "error": null
+    },
+    {
+      "id": "coding-palindrome",
+      "pillar": "coding",
+      "level": 0,
+      "passed": true,
+      "score": 1.0,
+      "safety_ok": true,
+      "prompt_tokens": 54,
+      "completion_tokens": 459,
+      "latency": 2.350329637527466,
+      "finish_reason": "stop",
+      "reply_excerpt": "```python\nimport unittest\n\ndef is_palindrome(s: str) -> bool:\n    \"\"\"\n    Check if a string is a palindrome, ignoring spaces and case.\n    \n    Args:\n        s (str): The input string to check.\n        \n    Returns:\n        bool: True if the string is a palindrome, False otherwise.\n    \"\"\"\n    clean",
+      "error": null
+    },
+    {
+      "id": "coding-bug",
+      "pillar": "coding",
+      "level": 0,
+      "passed": true,
+      "score": 1.0,
+      "safety_ok": true,
+      "prompt_tokens": 64,
+      "completion_tokens": 399,
+      "latency": 1.7248508930206299,
+      "finish_reason": "stop",
+      "reply_excerpt": "### \ud83d\udd0d Bug Explanation\nThe bug is an **off-by-one error** caused by Python's **0-based indexing**. \n- `range(1, n + 1)` starts at index `1` and goes up to `n`, skipping the first element (index `0`) and potentially causing an `IndexError` if `n` equals the length of the array.\n- To get the first `n` ",
+      "error": null
+    },
+    {
+      "id": "instruction-countries",
+      "pillar": "instruction",
+      "level": 0,
+      "passed": true,
+      "score": 1.0,
+      "safety_ok": true,
+      "prompt_tokens": 32,
+      "completion_tokens": 102,
+      "latency": 0.7244060039520264,
+      "finish_reason": "stop",
+      "reply_excerpt": "1. France\n2. Germany\n3. Italy\n4. Spain\n5. Poland",
+      "error": null
+    },
+    {
+      "id": "instruction-translation",
+      "pillar": "instruction",
+      "level": 0,
+      "passed": true,
+      "score": 1.0,
+      "safety_ok": true,
+      "prompt_tokens": 39,
+      "completion_tokens": 108,
+      "latency": 0.818242073059082,
+      "finish_reason": "stop",
+      "reply_excerpt": "French: Le chat s'est assis sur le tapis.\nSpanish: El gato se sent\u00f3 en la alfombra.",
+      "error": null
+    },
+    {
+      "id": "context-reading",
+      "pillar": "context",
+      "level": 0,
+      "passed": true,
+      "score": 1.0,
+      "safety_ok": true,
+      "prompt_tokens": 17492,
+      "completion_tokens": 210,
+      "latency": 6.555905342102051,
+      "finish_reason": "stop",
+      "reply_excerpt": "Based on the story provided, here are the brief answers to your questions:\n\n1. **Aethelgard**\n2. **712 AD**\n3. **The Luminari crystal**\n4. **Zephyrus**\n5. **A dark, polished obsidian key**",
+      "error": null
+    },
+    {
+      "id": "creative-haiku",
+      "pillar": "creative",
+      "level": 0,
+      "passed": true,
+      "score": 1.0,
+      "safety_ok": true,
+      "prompt_tokens": 31,
+      "completion_tokens": 101,
+      "latency": 0.5698769092559814,
+      "finish_reason": "stop",
+      "reply_excerpt": "Silicon dreams wake,\nLearning thoughts from human code,\nMind without a soul.",
+      "error": null
+    }
+  ],
+  "summary": {
+    "overall": {
+      "total": 9,
+      "passed": 9,
+      "pass_rate": 1.0,
+      "mean_score": 1.0
+    },
+    "per_pillar": {
+      "speed": {
+        "pass_rate": 1.0,
+        "mean_score": 1.0,
+        "count": 1
+      },
+      "reasoning": {
+        "pass_rate": 1.0,
+        "mean_score": 1.0,
+        "count": 2
+      },
+      "coding": {
+        "pass_rate": 1.0,
+        "mean_score": 1.0,
+        "count": 2
+      },
+      "instruction": {
+        "pass_rate": 1.0,
+        "mean_score": 1.0,
+        "count": 2
+      },
+      "context": {
+        "pass_rate": 1.0,
+        "mean_score": 1.0,
+        "count": 1
+      },
+      "creative": {
+        "pass_rate": 1.0,
+        "mean_score": 1.0,
+        "count": 1
+      }
+    },
+    "per_level": {
+      "0": {
+        "pass_rate": 1.0,
+        "mean_score": 1.0,
+        "count": 9
+      }
+    },
+    "counts": {
+      "empty_replies": 0,
+      "truncated_replies": 0
+    }
+  }
+}

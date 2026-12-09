@@ -1,0 +1,22 @@
+# Review front-end beside a running RigMetric stack: new interface, same server and database. See docs/environments.md.
+# It joins the stack's network to reach the server and starts no server of its own.
+name: rigmetric-review
+services:
+  review:
+    build:
+      context: ..
+      dockerfile: deploy/Dockerfile.review
+    image: rigmetric-review:local
+    container_name: rigmetric-review
+    restart: unless-stopped
+    environment:
+      RIGMETRIC_UPSTREAM: ${RIGMETRIC_UPSTREAM:-server:8080}
+    ports:
+      - "${RIGMETRIC_REVIEW_PORT:-8090}:80"
+    networks:
+      - default
+      - stack
+networks:
+  stack:
+    external: true
+    name: ${RIGMETRIC_STACK_NETWORK:-rigmetric_default}

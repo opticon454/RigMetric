@@ -1,0 +1,111 @@
+{
+  "source_commit": "e2ec8a1c8108120142c8165e655c3a9c0e145fe2",
+  "model": "gpt-oss-120b-mxfp4",
+  "label": "gpt-oss-120b MXFP4 on GB10 128GB unified memory",
+  "max_output_tokens": 8192,
+  "levels": [
+    1,
+    2
+  ],
+  "n": 3,
+  "seed": 1,
+  "max_ctx_tokens": 12000,
+  "started": "2026-11-09T23:08:24.232958+00:00",
+  "reference": "unmodified LocalBench SMB public split; transport maps its mlx-community alias to the native model; raw requests and replies retained",
+  "parallelism": "one request per GPU host; hosts may run independently",
+  "reasoning_budget": 128,
+  "reasoning_effort": "low",
+  "finished": "2026-11-09T23:25:38.360146+00:00",
+  "request_profiles": {
+    "local_bench": {
+      "requests": 9,
+      "max_tokens": [
+        128,
+        256,
+        512
+      ],
+      "temperatures": [
+        0.0,
+        0.7
+      ],
+      "truncated_replies": 1,
+      "empty_final_replies": 0
+    },
+    "localbench_smb": {
+      "requests": 90,
+      "max_tokens": [
+        250,
+        300,
+        500,
+        800
+      ],
+      "temperatures": [
+        0.1
+      ],
+      "truncated_replies": 0,
+      "empty_final_replies": 0
+    }
+  },
+  "limits": "One fixed profile per model. These results do not establish a model ranking.",
+  "hardware": {
+    "cpu_models": [
+      "Cortex-A725",
+      "Cortex-X925"
+    ],
+    "architecture": "aarch64",
+    "os_memory_total_kib": 127533208,
+    "memory_modules": [
+      {
+        "size": "128 GB",
+        "reported_speed": "8533 MT/s",
+        "manufacturer": "ExampleCorp",
+        "part_number": "EXAMPLE-PART",
+        "configured_speed": "8533 MT/s"
+      }
+    ],
+    "available_gpus": [
+      {
+        "name": "NVIDIA GB10",
+        "driver": "000.00",
+        "memory_mib": null
+      }
+    ],
+    "selected_gpu": "NVIDIA GB10",
+    "kernel": "0.0.0-example",
+    "kernel_taint_before": 4096,
+    "kernel_taint_after": 4096,
+    "cpu0_max_freq_khz": 2808000,
+    "same_boot_before_after": true,
+    "same_kernel_before_after": true,
+    "driver_unchanged": true,
+    "matching_kernel_fault_entries": 0,
+    "context_capacity_tokens": 131072,
+    "parallel_slots": 1,
+    "engine": "llama.cpp",
+    "engine_source_commit": "0000000000000000000000000000000000000000",
+    "engine_source_dirty": false,
+    "engine_binary_sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+    "engine_wrapper_sha256": null,
+    "kv_configuration": "engine defaults",
+    "scope": "Unified GPU memory; unsupported dedicated VRAM is recorded as null."
+  },
+  "code_execution": "Remote container sandbox; insecure local runner disabled.",
+  "transport_audit": {
+    "http_requests": 147,
+    "http_errors": 0,
+    "truncated_replies": 1,
+    "empty_final_replies": 0,
+    "prompt_tokens_min": 88,
+    "prompt_tokens_max": 15920
+  },
+  "request_max_tokens": [
+    128,
+    250,
+    256,
+    300,
+    500,
+    512,
+    800,
+    8192
+  ]
+}

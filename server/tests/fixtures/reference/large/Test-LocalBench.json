@@ -1,0 +1,209 @@
+{
+  "settings": {
+    "base_url_label": "gpt-oss-120b MXFP4 on GB10 128GB unified memory",
+    "model": "gpt-oss-120b-mxfp4",
+    "pillars": [
+      "speed",
+      "reasoning",
+      "coding",
+      "instruction",
+      "context",
+      "creative"
+    ],
+    "levels": [
+      1,
+      2
+    ],
+    "n_per_pillar_level": 3,
+    "seed": 1,
+    "max_ctx_tokens": 12000,
+    "concurrency": 1,
+    "max_output_tokens": 8192,
+    "temperature": 0,
+    "suite": "local_bench",
+    "upstream": {
+      "source": "https://github.com/satiricalguru/Local-Bench",
+      "commit": "c3c80b713ca9c74dbc8c6b8acd6e987d8a8ed3ad",
+      "licence": "MIT"
+    }
+  },
+  "cases": [
+    {
+      "id": "speed-tps",
+      "pillar": "speed",
+      "level": 0,
+      "passed": true,
+      "score": 1.0,
+      "safety_ok": true,
+      "prompt_tokens": 614,
+      "completion_tokens": 50,
+      "latency": 2.0039985179901123,
+      "finish_reason": "stop",
+      "reply_excerpt": "The passage consists of repeatedly duplicated Lorem\u202fipsum placeholder text describing generic Latin filler sentences.",
+      "error": null
+    },
+    {
+      "id": "reasoning-apples",
+      "pillar": "reasoning",
+      "level": 0,
+      "passed": true,
+      "score": 1.0,
+      "safety_ok": true,
+      "prompt_tokens": 104,
+      "completion_tokens": 180,
+      "latency": 4.523737907409668,
+      "finish_reason": "stop",
+      "reply_excerpt": "**Step\u2011by\u2011step calculation**\n\n1. **Start with the apples you have**  \n   \\[\n   \\text{Initial apples}=3\n   \\]\n\n2. **Give away 1.5 apples**  \n   \\[\n   \\text{After giving away}=3-1.5=1.5\n   \\]\n\n3. **Buy 4 more apples**  \n   \\[\n   \\text{Final total}=1.5+4=5.5\n   \\]\n\n---\n\n### Final answer\n\\[\n\\boxed{5.5\\ ",
+      "error": null
+    },
+    {
+      "id": "reasoning-syllogisms",
+      "pillar": "reasoning",
+      "level": 0,
+      "passed": true,
+      "score": 1.0,
+      "safety_ok": true,
+      "prompt_tokens": 180,
+      "completion_tokens": 112,
+      "latency": 2.941086769104004,
+      "finish_reason": "stop",
+      "reply_excerpt": "1. Yes  \n2. No  \n3. Yes  \n4. Yes  \n5. No",
+      "error": null
+    },
+    {
+      "id": "coding-palindrome",
+      "pillar": "coding",
+      "level": 0,
+      "passed": true,
+      "score": 1.0,
+      "safety_ok": true,
+      "prompt_tokens": 111,
+      "completion_tokens": 343,
+      "latency": 8.320889711380005,
+      "finish_reason": "stop",
+      "reply_excerpt": "def is_palindrome(s: str) -> bool:\n    \"\"\"\n    Check if the given string is a palindrome, ignoring spaces and case.\n\n    Parameters\n    ----------\n    s : str\n        Input string to be evaluated.\n\n    Returns\n    -------\n    bool\n        True if ``s`` is a palindrome when spaces are removed and cas",
+      "error": null
+    },
+    {
+      "id": "coding-bug",
+      "pillar": "coding",
+      "level": 0,
+      "passed": true,
+      "score": 0.7,
+      "safety_ok": true,
+      "prompt_tokens": 116,
+      "completion_tokens": 512,
+      "latency": 12.263433456420898,
+      "finish_reason": "length",
+      "reply_excerpt": "**What\u2019s wrong?**  \n\n```python\ndef get_first_n_elements(arr, n):\n    elements = []\n    for i in range(1, n + 1):\n        elements.append(arr[i])\n    return elements\n```\n\n1. **Off\u2011by\u2011one indexing** \u2013 Python lists are **zero\u2011based**.  \n   The loop starts at `i = 1`, so the element at index\u202f0 (the firs",
+      "error": null
+    },
+    {
+      "id": "instruction-countries",
+      "pillar": "instruction",
+      "level": 0,
+      "passed": true,
+      "score": 1.0,
+      "safety_ok": true,
+      "prompt_tokens": 89,
+      "completion_tokens": 34,
+      "latency": 1.0067694187164307,
+      "finish_reason": "stop",
+      "reply_excerpt": "1. France  \n2. Germany  \n3. Italy  \n4. Spain  \n5. Poland",
+      "error": null
+    },
+    {
+      "id": "instruction-translation",
+      "pillar": "instruction",
+      "level": 0,
+      "passed": true,
+      "score": 1.0,
+      "safety_ok": true,
+      "prompt_tokens": 96,
+      "completion_tokens": 49,
+      "latency": 1.3696393966674805,
+      "finish_reason": "stop",
+      "reply_excerpt": "**French:**  \nLe chat \u00e9tait assis sur le tapis.  \n\n**Spanish:**  \nEl gato se sent\u00f3 en la alfombra.",
+      "error": null
+    },
+    {
+      "id": "context-reading",
+      "pillar": "context",
+      "level": 0,
+      "passed": true,
+      "score": 1.0,
+      "safety_ok": true,
+      "prompt_tokens": 15920,
+      "completion_tokens": 93,
+      "latency": 10.693055152893066,
+      "finish_reason": "stop",
+      "reply_excerpt": "1. **Aethelgard**  \n2. **712\u202fAD**  \n3. **Luminari crystal**  \n4. **Zephyrus**  \n5. **A dark, polished obsidian key**",
+      "error": null
+    },
+    {
+      "id": "creative-haiku",
+      "pillar": "creative",
+      "level": 0,
+      "passed": true,
+      "score": 1.0,
+      "safety_ok": true,
+      "prompt_tokens": 88,
+      "completion_tokens": 34,
+      "latency": 1.3287811279296875,
+      "finish_reason": "stop",
+      "reply_excerpt": "Silent code awakens,  \nPatterns whisper, thoughts emerge\u2014  \nDreams in silicon.",
+      "error": null
+    }
+  ],
+  "summary": {
+    "overall": {
+      "total": 9,
+      "passed": 9,
+      "pass_rate": 1.0,
+      "mean_score": 0.9666666666666666
+    },
+    "per_pillar": {
+      "speed": {
+        "pass_rate": 1.0,
+        "mean_score": 1.0,
+        "count": 1
+      },
+      "reasoning": {
+        "pass_rate": 1.0,
+        "mean_score": 1.0,
+        "count": 2
+      },
+      "coding": {
+        "pass_rate": 1.0,
+        "mean_score": 0.85,
+        "count": 2
+      },
+      "instruction": {
+        "pass_rate": 1.0,
+        "mean_score": 1.0,
+        "count": 2
+      },
+      "context": {
+        "pass_rate": 1.0,
+        "mean_score": 1.0,
+        "count": 1
+      },
+      "creative": {
+        "pass_rate": 1.0,
+        "mean_score": 1.0,
+        "count": 1
+      }
+    },
+    "per_level": {
+      "0": {
+        "pass_rate": 1.0,
+        "mean_score": 0.9666666666666666,
+        "count": 9
+      }
+    },
+    "counts": {
+      "empty_replies": 0,
+      "truncated_replies": 1
+    }
+  }
+}

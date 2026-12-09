@@ -1,0 +1,23 @@
+# Python
+__pycache__/
+*.pyc
+.venv/
+.pytest_cache/
+# Node
+node_modules/
+web/dist/
+# Go
+agent/bin/
+# Local state and secrets (never commit)
+.env
+.env.*
+!.env.example
+*.key
+data/
+.stack-state/
+server/web/
+# Per-person settings and private hygiene patterns (names, addresses); never commit
+.claude/settings.local.json
+scripts/.hygiene-private
+# Benchmark results and run evidence stay outside the repository
+/results/

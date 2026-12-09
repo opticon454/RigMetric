@@ -1,0 +1,62 @@
+# RigMetric: server + PostgreSQL. Copy .env.example to .env and set the secrets first. See docs/deployment.md.
+name: rigmetric
+services:
+  db:
+    image: postgres:17-trixie
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: rigmetric
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}
+      POSTGRES_DB: rigmetric
+    volumes:
+      # host path mirrors the container path under /<stack>/<container>/
+      - ${RIGMETRIC_DATA_DIR:-./data}/db/var/lib/postgresql/data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U rigmetric -d rigmetric"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+  server:
+    build:
+      context: ..
+      dockerfile: deploy/Dockerfile.server
+    image: ${RIGMETRIC_IMAGE:-rigmetric-server:local}
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      TZ: ${RIGMETRIC_TIMEZONE:-UTC}
+      RIGMETRIC_DATABASE_URL: postgresql://rigmetric:${POSTGRES_PASSWORD}@db:5432/rigmetric
+      RIGMETRIC_MCP_ALLOW_WRITE: ${RIGMETRIC_MCP_ALLOW_WRITE:-0}
+      RIGMETRIC_MULTI_USER: ${RIGMETRIC_MULTI_USER:-false}
+      RIGMETRIC_SHARED_SECRET: ${RIGMETRIC_SHARED_SECRET:-false}
+      RIGMETRIC_ACCESS_PASSWORD: ${RIGMETRIC_ACCESS_PASSWORD:-}
+      RIGMETRIC_SECRETS_DIR: /run/secrets/rigmetric
+      RIGMETRIC_MANAGED_SECRETS_DIR: /var/lib/rigmetric/secrets
+      # Earlier builds' hashed web files, so a page left open across an update keeps working (see docs/environments.md).
+      RIGMETRIC_ASSET_ARCHIVE: /var/lib/rigmetric/web-assets
+    volumes:
+      # Home Assistant tokens and other secrets, one file each, read-only. Never put these in the database or the repository.
+      - ${RIGMETRIC_SECRETS_DIR:-./secrets}:/run/secrets/rigmetric:ro
+      # Home Assistant tokens entered in Settings are stored outside PostgreSQL.
+      - ${RIGMETRIC_DATA_DIR:-./data}/server/var/lib/rigmetric/secrets:/var/lib/rigmetric/secrets
+      - ${RIGMETRIC_DATA_DIR:-./data}/server/var/lib/rigmetric/web-assets:/var/lib/rigmetric/web-assets
+    ports:
+      - "${RIGMETRIC_PORT:-8080}:8080"
+  cloud-agent:
+    profiles: [cloud]
+    build:
+      context: ..
+      dockerfile: deploy/Dockerfile.server
+      target: cloud-agent
+    image: ${RIGMETRIC_CLOUD_IMAGE:-rigmetric-cloud-agent:local}
+    restart: unless-stopped
+    depends_on:
+      server:
+        condition: service_started
+    environment:
+      RIGMETRIC_SERVER: http://server:8080
+      RIGMETRIC_AGENT_TOKEN: ${RIGMETRIC_CLOUD_AGENT_TOKEN:-}
+    volumes:
+      - ${RIGMETRIC_DATA_DIR:-./data}/cloud-agent/var/cache/rigmetric-agent:/var/cache/rigmetric-agent

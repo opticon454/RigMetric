@@ -1,0 +1,8 @@
+{
+  "cloud": true,
+  "server": "http://server:8080",
+  "cache_dir": "/var/cache/rigmetric-agent",
+  "spool_dir": "/var/cache/rigmetric-agent/spool",
+  "engines": [],
+  "discover": { "docker": false }
+}

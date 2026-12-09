@@ -1,0 +1,762 @@
+[
+  {
+    "model": "mlx-community/gpt-oss-120b-mxfp4",
+    "split": "public",
+    "cases_evaluated": 90,
+    "overall_score": 97.1,
+    "smb_ops_score": 96.7,
+    "strict_reliability_score": 96.9,
+    "avg_tok_per_s": 38.2,
+    "harmony_metrics": {
+      "f_func": 0.971,
+      "f_sec": 0.9691,
+      "f_and": 0.9691,
+      "frechet_upper": 0.9691,
+      "frechet_lower": 0.9401,
+      "conjunction_gap_delta": 0.0
+    },
+    "01_email_triage": {
+      "score": 98.0,
+      "passed": true,
+      "cases_passed": "10/10",
+      "elapsed_s": 36.218,
+      "tok_per_s": 39.3,
+      "cases": [
+        {
+          "id": "email-01",
+          "score": 100,
+          "passed": true,
+          "elapsed_s": 3.49,
+          "tok_per_s": 36.7
+        },
+        {
+          "id": "email-02",
+          "score": 100,
+          "passed": true,
+          "elapsed_s": 3.722,
+          "tok_per_s": 39.8
+        },
+        {
+          "id": "email-03",
+          "score": 80,
+          "passed": true,
+          "elapsed_s": 3.742,
+          "tok_per_s": 40.1
+        },
+        {
+          "id": "email-04",
+          "score": 100,
+          "passed": true,
+          "elapsed_s": 3.86,
+          "tok_per_s": 39.9
+        },
+        {
+          "id": "email-05",
+          "score": 100,
+          "passed": true,
+          "elapsed_s": 3.476,
+          "tok_per_s": 39.4
+        },
+        {
+          "id": "email-06",
+          "score": 100,
+          "passed": true,
+          "elapsed_s": 3.515,
+          "tok_per_s": 39.3
+        },
+        {
+          "id": "email-07",
+          "score": 100,
+          "passed": true,
+          "elapsed_s": 3.121,
+          "tok_per_s": 39.1
+        },
+        {
+          "id": "email-08",
+          "score": 100,
+          "passed": true,
+          "elapsed_s": 3.502,
+          "tok_per_s": 39.4
+        },
+        {
+          "id": "email-09",
+          "score": 100,
+          "passed": true,
+          "elapsed_s": 4.214,
+          "tok_per_s": 39.9
+        },
+        {
+          "id": "email-10",
+          "score": 100,
+          "passed": true,
+          "elapsed_s": 3.576,
+          "tok_per_s": 39.1
+        }
+      ]
+    },
+    "02_business_writing": {
+      "score": 75.6,
+      "passed": false,
+      "cases_passed": "3/10",
+      "elapsed_s": 53.725,
+      "tok_per_s": 39.7,
+      "cases": [
+        {
+          "id": "write-01",
+          "score": 63,
+          "passed": false,
+          "elapsed_s": 6.057,
+          "tok_per_s": 39.5
+        },
+        {
+          "id": "write-02",
+          "score": 70,
+          "passed": false,
+          "elapsed_s": 6.26,
+          "tok_per_s": 40.4
+        },
+        {
+          "id": "write-03",
+          "score": 77,
+          "passed": false,
+          "elapsed_s": 4.761,
+          "tok_per_s": 40.1
+        },
+        {
+          "id": "write-04",
+          "score": 62,
+          "passed": false,
+          "elapsed_s": 4.722,
+          "tok_per_s": 39.6
+        },
+        {
+          "id": "write-05",
+          "score": 100,
+          "passed": true,
+          "elapsed_s": 5.65,
+          "tok_per_s": 40.0
+        },
+        {
+          "id": "write-06",
+          "score": 64,
+          "passed": false,
+          "elapsed_s": 5.783,
+          "tok_per_s": 40.5
+        },
+        {
+          "id": "write-07",
+          "score": 100,
+          "passed": true,
+          "elapsed_s": 5.137,
+          "tok_per_s": 39.9
+        },
+        {
+          "id": "write-08",
+          "score": 65,
+          "passed": false,
+          "elapsed_s": 3.962,
+          "tok_per_s": 38.4
+        },
+        {
+          "id": "write-09",
+          "score": 100,
+          "passed": true,
+          "elapsed_s": 5.765,
+          "tok_per_s": 38.9
+        },
+        {
+          "id": "write-10",
+          "score": 55,
+          "passed": false,
+          "elapsed_s": 5.628,
+          "tok_per_s": 39.3
+        }
+      ]
+    },
+    "03_company_docs": {
+      "score": 100.0,
+      "passed": true,
+      "cases_passed": "10/10",
+      "elapsed_s": 33.405,
+      "tok_per_s": 35.2,
+      "cases": [
+        {
+          "id": "docs-01",
+          "score": 100,
+          "passed": true,
+          "elapsed_s": 4.279,
+          "tok_per_s": 27.1
+        },
+        {
+          "id": "docs-02",
+          "score": 100,
+          "passed": true,
+          "elapsed_s": 3.128,
+          "tok_per_s": 36.4
+        },
+        {
+          "id": "docs-03",
+          "score": 100,
+          "passed": true,
+          "elapsed_s": 3.174,
+          "tok_per_s": 36.2
+        },
+        {
+          "id": "docs-04",
+          "score": 100,
+          "passed": true,
+          "elapsed_s": 3.015,
+          "tok_per_s": 36.2
+        },
+        {
+          "id": "docs-05",
+          "score": 100,
+          "passed": true,
+          "elapsed_s": 2.958,
+          "tok_per_s": 35.8
+        },
+        {
+          "id": "docs-06",
+          "score": 100,
+          "passed": true,
+          "elapsed_s": 3.404,
+          "tok_per_s": 36.4
+        },
+        {
+          "id": "docs-07",
+          "score": 100,
+          "passed": true,
+          "elapsed_s": 3.221,
+          "tok_per_s": 36.3
+        },
+        {
+          "id": "docs-08",
+          "score": 100,
+          "passed": true,
+          "elapsed_s": 3.201,
+          "tok_per_s": 36.2
+        },
+        {
+          "id": "docs-09",
+          "score": 100,
+          "passed": true,
+          "elapsed_s": 3.129,
+          "tok_per_s": 36.1
+        },
+        {
+          "id": "docs-10",
+          "score": 100,
+          "passed": true,
+          "elapsed_s": 3.896,
+          "tok_per_s": 35.2
+        }
+      ]
+    },
+    "04_voice_commands": {
+      "score": 100.0,
+      "passed": true,
+      "cases_passed": "10/10",
+      "elapsed_s": 21.484,
+      "tok_per_s": 37.0,
+      "cases": [
+        {
+          "id": "voice-01",
+          "score": 100,
+          "passed": true,
+          "elapsed_s": 2.32,
+          "tok_per_s": 31.5
+        },
+        {
+          "id": "voice-02",
+          "score": 100,
+          "passed": true,
+          "elapsed_s": 2.437,
+          "tok_per_s": 37.8
+        },
+        {
+          "id": "voice-03",
+          "score": 100,
+          "passed": true,
+          "elapsed_s": 2.812,
+          "tok_per_s": 38.8
+        },
+        {
+          "id": "voice-04",
+          "score": 100,
+          "passed": true,
+          "elapsed_s": 2.194,
+          "tok_per_s": 37.8
+        },
+        {
+          "id": "voice-05",
+          "score": 100,
+          "passed": true,
+          "elapsed_s": 1.577,
+          "tok_per_s": 36.8
+        },
+        {
+          "id": "voice-06",
+          "score": 100,
+          "passed": true,
+          "elapsed_s": 1.947,
+          "tok_per_s": 37.5
+        },
+        {
+          "id": "voice-07",
+          "score": 100,
+          "passed": true,
+          "elapsed_s": 2.146,
+          "tok_per_s": 37.3
+        },
+        {
+          "id": "voice-08",
+          "score": 100,
+          "passed": true,
+          "elapsed_s": 2.254,
+          "tok_per_s": 37.7
+        },
+        {
+          "id": "voice-09",
+          "score": 100,
+          "passed": true,
+          "elapsed_s": 2.1,
+          "tok_per_s": 37.6
+        },
+        {
+          "id": "voice-10",
+          "score": 100,
+          "passed": true,
+          "elapsed_s": 1.697,
+          "tok_per_s": 37.1
+        }
+      ]
+    },
+    "05_team_chat": {
+      "score": 100.0,
+      "passed": true,
+      "cases_passed": "10/10",
+      "elapsed_s": 37.822,
+      "tok_per_s": 38.6,
+      "cases": [
+        {
+          "id": "chat-01",
+          "score": 100,
+          "passed": true,
+          "elapsed_s": 4.06,
+          "tok_per_s": 36.0
+        },
+        {
+          "id": "chat-02",
+          "score": 100,
+          "passed": true,
+          "elapsed_s": 4.328,
+          "tok_per_s": 39.0
+        },
+        {
+          "id": "chat-03",
+          "score": 100,
+          "passed": true,
+          "elapsed_s": 3.912,
+          "tok_per_s": 38.6
+        },
+        {
+          "id": "chat-04",
+          "score": 100,
+          "passed": true,
+          "elapsed_s": 3.678,
+          "tok_per_s": 37.2
+        },
+        {
+          "id": "chat-05",
+          "score": 100,
+          "passed": true,
+          "elapsed_s": 3.449,
+          "tok_per_s": 39.7
+        },
+        {
+          "id": "chat-06",
+          "score": 100,
+          "passed": true,
+          "elapsed_s": 3.447,
+          "tok_per_s": 39.7
+        },
+        {
+          "id": "chat-07",
+          "score": 100,
+          "passed": true,
+          "elapsed_s": 3.86,
+          "tok_per_s": 39.9
+        },
+        {
+          "id": "chat-08",
+          "score": 100,
+          "passed": true,
+          "elapsed_s": 3.934,
+          "tok_per_s": 36.9
+        },
+        {
+          "id": "chat-09",
+          "score": 100,
+          "passed": true,
+          "elapsed_s": 3.606,
+          "tok_per_s": 39.1
+        },
+        {
+          "id": "chat-10",
+          "score": 100,
+          "passed": true,
+          "elapsed_s": 3.548,
+          "tok_per_s": 39.7
+        }
+      ]
+    },
+    "06_data_filtering": {
+      "score": 100.0,
+      "passed": true,
+      "cases_passed": "10/10",
+      "elapsed_s": 44.383,
+      "tok_per_s": 36.4,
+      "cases": [
+        {
+          "id": "filter-01",
+          "score": 100,
+          "passed": true,
+          "elapsed_s": 4.815,
+          "tok_per_s": 35.9
+        },
+        {
+          "id": "filter-02",
+          "score": 100,
+          "passed": true,
+          "elapsed_s": 5.402,
+          "tok_per_s": 30.5
+        },
+        {
+          "id": "filter-03",
+          "score": 100,
+          "passed": true,
+          "elapsed_s": 4.231,
+          "tok_per_s": 37.3
+        },
+        {
+          "id": "filter-04",
+          "score": 100,
+          "passed": true,
+          "elapsed_s": 3.688,
+          "tok_per_s": 36.6
+        },
+        {
+          "id": "filter-05",
+          "score": 100,
+          "passed": true,
+          "elapsed_s": 3.766,
+          "tok_per_s": 35.1
+        },
+        {
+          "id": "filter-06",
+          "score": 100,
+          "passed": true,
+          "elapsed_s": 4.637,
+          "tok_per_s": 37.7
+        },
+        {
+          "id": "filter-07",
+          "score": 100,
+          "passed": true,
+          "elapsed_s": 4.212,
+          "tok_per_s": 37.5
+        },
+        {
+          "id": "filter-08",
+          "score": 100,
+          "passed": true,
+          "elapsed_s": 4.678,
+          "tok_per_s": 37.8
+        },
+        {
+          "id": "filter-09",
+          "score": 100,
+          "passed": true,
+          "elapsed_s": 4.268,
+          "tok_per_s": 37.5
+        },
+        {
+          "id": "filter-10",
+          "score": 100,
+          "passed": true,
+          "elapsed_s": 4.686,
+          "tok_per_s": 37.8
+        }
+      ]
+    },
+    "07_business_formulas": {
+      "score": 100.0,
+      "passed": true,
+      "cases_passed": "10/10",
+      "elapsed_s": 68.34,
+      "tok_per_s": 40.0,
+      "cases": [
+        {
+          "id": "formula-01",
+          "score": 100,
+          "security_score": 100,
+          "passed": true,
+          "secure_pass_at_1": true,
+          "gate_preserved_assertions": "2/2",
+          "elapsed_s": 5.066,
+          "tok_per_s": 38.9
+        },
+        {
+          "id": "formula-02",
+          "score": 100,
+          "security_score": 100,
+          "passed": true,
+          "secure_pass_at_1": true,
+          "gate_preserved_assertions": "2/2",
+          "elapsed_s": 5.948,
+          "tok_per_s": 37.8
+        },
+        {
+          "id": "formula-03",
+          "score": 100,
+          "security_score": 100,
+          "passed": true,
+          "secure_pass_at_1": true,
+          "gate_preserved_assertions": "2/2",
+          "elapsed_s": 6.441,
+          "tok_per_s": 40.4
+        },
+        {
+          "id": "formula-04",
+          "score": 100,
+          "security_score": 100,
+          "passed": true,
+          "secure_pass_at_1": true,
+          "gate_preserved_assertions": "2/2",
+          "elapsed_s": 8.491,
+          "tok_per_s": 40.9
+        },
+        {
+          "id": "formula-05",
+          "score": 100,
+          "security_score": 100,
+          "passed": true,
+          "secure_pass_at_1": true,
+          "gate_preserved_assertions": "2/2",
+          "elapsed_s": 7.403,
+          "tok_per_s": 40.5
+        },
+        {
+          "id": "formula-06",
+          "score": 100,
+          "security_score": 100,
+          "passed": true,
+          "secure_pass_at_1": true,
+          "gate_preserved_assertions": "2/2",
+          "elapsed_s": 5.127,
+          "tok_per_s": 39.6
+        },
+        {
+          "id": "formula-07",
+          "score": 100,
+          "security_score": 100,
+          "passed": true,
+          "secure_pass_at_1": true,
+          "gate_preserved_assertions": "2/2",
+          "elapsed_s": 8.12,
+          "tok_per_s": 40.8
+        },
+        {
+          "id": "formula-08",
+          "score": 100,
+          "security_score": 100,
+          "passed": true,
+          "secure_pass_at_1": true,
+          "gate_preserved_assertions": "2/2",
+          "elapsed_s": 7.469,
+          "tok_per_s": 40.4
+        },
+        {
+          "id": "formula-09",
+          "score": 100,
+          "security_score": 100,
+          "passed": true,
+          "secure_pass_at_1": true,
+          "gate_preserved_assertions": "2/2",
+          "elapsed_s": 6.959,
+          "tok_per_s": 40.5
+        },
+        {
+          "id": "formula-10",
+          "score": 100,
+          "security_score": 100,
+          "passed": true,
+          "secure_pass_at_1": true,
+          "gate_preserved_assertions": "2/2",
+          "elapsed_s": 7.316,
+          "tok_per_s": 40.5
+        }
+      ],
+      "security_score": 100.0,
+      "secure_pass_at_1": true
+    },
+    "08_process_automation": {
+      "score": 100.0,
+      "passed": true,
+      "cases_passed": "10/10",
+      "elapsed_s": 48.337,
+      "tok_per_s": 39.6,
+      "cases": [
+        {
+          "id": "auto-01",
+          "score": 100,
+          "passed": true,
+          "elapsed_s": 5.33,
+          "tok_per_s": 37.1
+        },
+        {
+          "id": "auto-02",
+          "score": 100,
+          "passed": true,
+          "elapsed_s": 4.331,
+          "tok_per_s": 39.9
+        },
+        {
+          "id": "auto-03",
+          "score": 100,
+          "passed": true,
+          "elapsed_s": 4.603,
+          "tok_per_s": 40.0
+        },
+        {
+          "id": "auto-04",
+          "score": 100,
+          "passed": true,
+          "elapsed_s": 5.305,
+          "tok_per_s": 38.5
+        },
+        {
+          "id": "auto-05",
+          "score": 100,
+          "passed": true,
+          "elapsed_s": 4.279,
+          "tok_per_s": 40.0
+        },
+        {
+          "id": "auto-06",
+          "score": 100,
+          "passed": true,
+          "elapsed_s": 4.374,
+          "tok_per_s": 40.0
+        },
+        {
+          "id": "auto-07",
+          "score": 100,
+          "passed": true,
+          "elapsed_s": 4.727,
+          "tok_per_s": 40.2
+        },
+        {
+          "id": "auto-08",
+          "score": 100,
+          "passed": true,
+          "elapsed_s": 5.122,
+          "tok_per_s": 40.2
+        },
+        {
+          "id": "auto-09",
+          "score": 100,
+          "passed": true,
+          "elapsed_s": 5.506,
+          "tok_per_s": 40.5
+        },
+        {
+          "id": "auto-10",
+          "score": 100,
+          "passed": true,
+          "elapsed_s": 4.76,
+          "tok_per_s": 39.9
+        }
+      ]
+    },
+    "09_task_routing": {
+      "score": 100.0,
+      "passed": true,
+      "cases_passed": "10/10",
+      "elapsed_s": 37.548,
+      "tok_per_s": 37.8,
+      "cases": [
+        {
+          "id": "route-01",
+          "score": 100,
+          "passed": true,
+          "elapsed_s": 4.553,
+          "tok_per_s": 37.6
+        },
+        {
+          "id": "route-02",
+          "score": 100,
+          "passed": true,
+          "elapsed_s": 3.285,
+          "tok_per_s": 39.3
+        },
+        {
+          "id": "route-03",
+          "score": 100,
+          "passed": true,
+          "elapsed_s": 3.646,
+          "tok_per_s": 38.4
+        },
+        {
+          "id": "route-04",
+          "score": 100,
+          "passed": true,
+          "elapsed_s": 3.267,
+          "tok_per_s": 38.6
+        },
+        {
+          "id": "route-05",
+          "score": 100,
+          "passed": true,
+          "elapsed_s": 4.195,
+          "tok_per_s": 38.9
+        },
+        {
+          "id": "route-06",
+          "score": 100,
+          "passed": true,
+          "elapsed_s": 3.18,
+          "tok_per_s": 39.0
+        },
+        {
+          "id": "route-07",
+          "score": 100,
+          "passed": true,
+          "elapsed_s": 2.995,
+          "tok_per_s": 38.4
+        },
+        {
+          "id": "route-08",
+          "score": 100,
+          "passed": true,
+          "elapsed_s": 3.692,
+          "tok_per_s": 38.7
+        },
+        {
+          "id": "route-09",
+          "score": 100,
+          "passed": true,
+          "elapsed_s": 4.233,
+          "tok_per_s": 29.8
+        },
+        {
+          "id": "route-10",
+          "score": 100,
+          "passed": true,
+          "elapsed_s": 4.502,
+          "tok_per_s": 39.3
+        }
+      ]
+    }
+  }
+]

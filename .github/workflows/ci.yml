@@ -1,0 +1,126 @@
+name: ci
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  server:
+    name: Server, web and browser tests
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_PASSWORD: ci-only
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s --health-timeout 5s --health-retries 10
+    env:
+      RIGMETRIC_TEST_ADMIN_URL: postgresql://postgres:ci-only@127.0.0.1:5432/postgres
+      RIGMETRIC_DATABASE_URL: postgresql://postgres:ci-only@127.0.0.1:5432/postgres
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.13"
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version: "1.24"
+          cache-dependency-path: agent/go.sum
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      - name: Install server dependencies
+        run: pip install -r server/requirements.txt pytest pytest-asyncio playwright
+      - name: Find or install the browser
+        # GitHub's Ubuntu runners ship Google Chrome, which the tests can drive (RIGMETRIC_CHROMIUM). That avoids apt, whose mirrors are sometimes
+        # unreachable for many minutes. Only when no Chrome is present is Playwright's own download installed (with a retry).
+        run: |
+          chrome=$(command -v google-chrome || command -v google-chrome-stable || command -v chromium-browser || command -v chromium || true)
+          if [ -n "$chrome" ]; then
+            echo "using $chrome"; "$chrome" --version
+            echo "RIGMETRIC_CHROMIUM=$chrome" >> "$GITHUB_ENV"
+          else
+            for attempt in 1 2 3; do
+              python -m playwright install --with-deps chromium && exit 0
+              echo "attempt $attempt failed; waiting before the next"; sleep $((attempt * 60))
+            done
+            exit 1
+          fi
+      - name: Build the web interface
+        working-directory: web
+        run: |
+          npm ci --no-audit --no-fund
+          npx tsc --noEmit
+          npm run build
+      - name: Run the tests
+        working-directory: server
+        run: python -m pytest -q
+
+  agent:
+    name: Agent (Linux)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version: "1.24"
+          cache-dependency-path: agent/go.sum
+      - name: Format, vet and test
+        working-directory: agent
+        run: |
+          test -z "$(gofmt -l .)" || { gofmt -l .; exit 1; }
+          go vet ./...
+          go test -race ./...
+
+  agent-other-platforms:
+    name: Agent (${{ matrix.os }})
+    if: ${{ github.event_name == 'pull_request' || startsWith(github.ref, 'refs/tags/') }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-latest, windows-latest]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version: "1.24"
+          cache-dependency-path: agent/go.sum
+      - name: Vet and test
+        working-directory: agent
+        run: |
+          go vet ./...
+          go test ./...
+
+  hygiene:
+    name: Repository hygiene
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+      - name: No lab-specific names, addresses or secrets
+        run: bash scripts/Test-Hygiene.sh
+      - name: Scan history for secrets without Docker access
+        run: |
+          folder=$(mktemp -d "$RUNNER_TEMP/gitleaks.XXXXXX")
+          trap 'rm -rf "$folder"' EXIT
+          curl --fail --location --retry 3 --output "$folder/gitleaks.tgz" https://github.com/gitleaks/gitleaks/releases/download/v8.30.1/gitleaks_8.30.1_linux_x64.tar.gz
+          echo "551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb  $folder/gitleaks.tgz" | sha256sum --check
+          tar -xzf "$folder/gitleaks.tgz" -C "$folder" gitleaks
+          "$folder/gitleaks" git . --redact

@@ -1,0 +1,36 @@
+#!/usr/bin/env bash
+# Check every outgoing commit before its contents leave the workstation.
+set -euo pipefail
+root=$(git rev-parse --show-toplevel)
+cd "$root"
+# Discover the actual destination rather than trusting potentially stale local remote refs.
+known=()
+if [[ -n "${2:-}" ]]; then
+  heads=$(GIT_TERMINAL_PROMPT=0 git ls-remote --heads "$2")
+  while read -r oid ref; do
+    [[ -z "$oid" ]] && continue
+    if git cat-file -e "$oid^{commit}" 2>/dev/null; then known+=("^$oid"); fi
+  done <<< "$heads"
+fi
+while read -r local_ref local_oid remote_ref remote_oid; do
+  [[ "$local_oid" =~ ^0+$ ]] && continue
+  exclusions=("${known[@]}")
+  if ! [[ "$remote_oid" =~ ^0+$ ]]; then
+    git cat-file -e "$remote_oid^{commit}"
+    exclusions+=("^$remote_oid")
+  fi
+  range="$local_oid${exclusions[*]:+ ${exclusions[*]}}"  # no trailing space: the first push has nothing to exclude
+  revisions=$(git rev-list "$local_oid" "${exclusions[@]}")
+  [[ -z "$revisions" ]] && continue
+  while read -r revision; do
+    HYGIENE_REVISION="$revision" python3 scripts/Test-Hygiene.py
+  done <<< "$revisions"
+  # A linked worktree's .git file points into the shared Git directory, so that has to be visible in the container too (issue 131).
+  common=$(git rev-parse --path-format=absolute --git-common-dir)
+  scan=$(docker run --rm -v "$root:/repo:ro" -v "$common:$common:ro" \
+    ghcr.io/gitleaks/gitleaks@sha256:c00b6bd0aeb3071cbcb79009cb16a60dd9e0a7c60e2be9ab65d25e6bc8abbb7f \
+    git /repo --redact --log-opts="$range" 2>&1) || { printf '%s\n' "$scan" >&2; exit 1; }
+  printf '%s\n' "$scan"
+  # Gitleaks exits 0 when Git discovery fails and it scans nothing, so an empty scan must stop the push. A push of merge commits alone has no diff to scan.
+  [[ -z "$(git rev-list --no-merges "$local_oid" "${exclusions[@]}")" ]] || grep -Eq '[1-9][0-9]* commits? scanned' <<< "$scan" || { echo 'pre-push: gitleaks scanned no commits, refusing to push' >&2; exit 1; }
+done

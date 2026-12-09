@@ -1,0 +1,15 @@
+[project]
+name = "rigmetric-server"
+description = "Self-hosted benchmarking, telemetry, and evaluation for local LLM infrastructure."
+version = "0.1.0"
+requires-python = ">=3.11"
+dependencies = ["mcp>=2", "fastapi", "uvicorn[standard]", "psycopg[binary,pool]", "croniter", "tzdata", "httpx"]
+
+[project.optional-dependencies]
+test = ["pytest", "pytest-asyncio", "pytest-cov"]
+
+[tool.pytest.ini_options]
+asyncio_mode = "auto"
+asyncio_default_fixture_loop_scope = "session"
+asyncio_default_test_loop_scope = "session"
+testpaths = ["tests"]

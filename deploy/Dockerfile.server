@@ -1,0 +1,50 @@
+# Server image: web interface built in a Node stage, then served by the Python server on Debian trixie (slim).
+FROM node:26-trixie-slim AS web
+WORKDIR /src/web
+COPY web/package.json web/package-lock.json ./
+RUN npm ci --no-audit --no-fund
+COPY web/ ./
+COPY docs/ ../docs/
+RUN npm run build
+
+FROM golang:1.27-trixie AS agent
+WORKDIR /src/agent
+COPY agent/go.mod agent/go.sum* ./
+RUN go mod download
+COPY agent/ ./
+ARG VERSION=dev
+RUN mkdir -p /out
+RUN set -e; \
+    for target in "linux/amd64" "linux/arm64" "darwin/arm64" "darwin/amd64" "windows/amd64" "windows/arm64"; do \
+      os="${target%/*}"; arch="${target#*/}"; \
+      ext=""; [ "$os" = "windows" ] && ext=".exe"; \
+      CGO_ENABLED=0 GOTOOLCHAIN=local GOOS=$os GOARCH=$arch \
+        go build -trimpath -ldflags "-s -w -X main.version=${VERSION}" -o "/out/rigmetric-agent-${os}-${arch}${ext}" ./cmd/rigmetric-agent; \
+    done
+COPY docs/THIRD_PARTY_NOTICES.md /out/THIRD_PARTY_NOTICES.md
+RUN echo "${VERSION}" > /out/VERSION && cd /out && sha256sum * > SHA256SUMS
+
+FROM debian:trixie-slim AS cloud-agent
+ARG TARGETARCH
+RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates && rm -rf /var/lib/apt/lists/* \
+    && useradd --system --uid 10001 --home-dir /app rigmetric && mkdir -p /var/cache/rigmetric-agent && chown rigmetric /var/cache/rigmetric-agent
+COPY --from=agent /out/rigmetric-agent-linux-${TARGETARCH} /app/rigmetric-agent
+COPY deploy/Configure-CloudAgent.json /app/agent.json
+USER rigmetric
+ENTRYPOINT ["/app/rigmetric-agent", "--config", "/app/agent.json", "run"]
+
+FROM python:3.15-slim-trixie AS runtime
+COPY --from=agent /out /app/downloads
+ENV PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1 PIP_NO_CACHE_DIR=1
+WORKDIR /app
+COPY server/requirements.txt ./
+RUN pip install -r requirements.txt
+COPY server/app ./app
+COPY server/migrations ./migrations
+COPY --from=web /src/server/web ./web
+RUN useradd --system --uid 10001 --home-dir /app rigmetric && chown -R rigmetric /app
+USER rigmetric
+EXPOSE 8080
+HEALTHCHECK --interval=30s --timeout=5s --start-period=20s CMD python -c "import urllib.request,sys; sys.exit(0 if urllib.request.urlopen('http://127.0.0.1:8080/api/health', timeout=4).status == 200 else 1)"
+# One worker: the scheduler and the agent connections live in the server process (see docs/deployment.md).
+CMD ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8080", "--workers", "1", "--timeout-graceful-shutdown", "5", "--proxy-headers", "--forwarded-allow-ips", "*"]
