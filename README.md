@@ -4,7 +4,7 @@ Self-hosted benchmarking, telemetry, and evaluation for local LLM infrastructure
 
 The proving ground for local inference. Run tests on any GPU machine, record results and telemetry in PostgreSQL, and explore them live in a web dashboard, through an API, or over MCP.
 
-> Status: early development. This repository is private until the first public release.
+> Status: [v1.0.0](https://github.com/opticon454/RigMetric/releases/tag/v1.0.0) is the first public release.
 
 The [RigMetric logo](web/src/assets/Show-RigMetricLogo.png) is included as a transparent PNG.
 
@@ -15,6 +15,30 @@ The [RigMetric logo](web/src/assets/Show-RigMetricLogo.png) is included as a tra
 - Stores every request, hardware detail and telemetry sample in PostgreSQL, with the raw record kept alongside.
 - Shows live progress, standings and comparison verdicts in the browser, with CSV and JSON exports. Earlier results remain available as legacy records.
 - Lets you queue tests in a chosen order, run them on demand or on a schedule, and detect and recover from outages.
+
+## Screenshots
+
+Host names are blurred in these captures.
+
+Recommendations pick a quality-led and a speed-led leader for each task, and an overall leader, from the runs you have recorded.
+
+![Recommendations by task](docs/images/Show-Recommendations.png)
+
+Quality against speed plots every scored model on one machine. The green line joins the best trade-offs: nothing else shown is both faster and better.
+
+![Quality against speed](docs/images/Show-TradeOff.png)
+
+Standings rank every model on a quality set, with a 95% interval and a verdict against the best result.
+
+![Standings](docs/images/Show-Standings.png)
+
+Each run keeps its full statistics table, settings, hardware and telemetry.
+
+![Run detail](docs/images/Show-RunDetail.png)
+
+Explore shows how one model's speed changes with prompt length and across hardware.
+
+![Explore a model](docs/images/Show-Explore.png)
 
 ## Layout
 
