@@ -64,7 +64,7 @@ Each engine:
 | ----------------------------------------------- | --------------------------------------------------------------------------- |
 | `name`                                          | Name a test step can select with `"engine": "main"` (default: the first)    |
 | `base_url`, `api_key_env`, `model`              | Where to send requests, the variable with the key, and the model name       |
-| `engine`, `engine_version`                      | Recorded with every run (use the real commit or build)                      |
+| `engine`, `engine_version`                      | Engine name and optional version override recorded with each run            |
 | `family`, `quantisation`, `gpu_mode`, `context` | Recorded with every run; `gpu_mode` names the GPU selection you set up      |
 | `tags`                                          | Task tags (Coding, Agents, and so on) used for recommendations              |
 | `extra_body`                                    | Fields merged into every speed request (for example to switch thinking off) |
@@ -73,7 +73,17 @@ Each engine:
 
 Instead of an environment variable, an administrator can set an engine's API key under **Hardware**, Engine API keys, in the web interface. The server sends it to the agent when it connects and whenever it changes; the agent keeps it in memory only, and it takes the place of `api_key_env` for that engine (matched by the engine's name). Discovered engines and containers can be given a key the same way.
 
-The agent records what you configure; it does not change the engine. Start the model with the settings you want measured before running a plan.
+A configured `engine_version` takes precedence. Otherwise, the agent gives the selected local endpoint up to one second to report its version when it opens a run record. Run Detail shows the reported value. The run continues with an empty version if the engine is unidentified, its version API is unavailable or the reply has no version. Start the model with the settings you want measured before running a plan.
+
+| Engine                    | Version API                                                    |
+| ------------------------- | -------------------------------------------------------------- |
+| llama.cpp, Strata, MoMoE  | `GET /props` returns `build_info`                              |
+| vLLM                      | `GET /version` returns `version`                               |
+| Ollama                    | `GET /api/version` returns `version`                           |
+| SGLang                    | `GET /server_info` or `GET /get_server_info` returns `version` |
+| Text Generation Inference | `GET /info` returns `version`                                  |
+| llama-swap                | `GET /api/version` returns the router's `version`              |
+| KoboldCpp                 | `GET /api/extra/version` returns `version`                     |
 
 ## Running a test on chosen GPUs
 

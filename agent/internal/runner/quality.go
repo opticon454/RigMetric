@@ -167,7 +167,7 @@ func (r *Runner) quality(ctx context.Context, jobID string, e config.Engine, nam
 		}
 		cancel()
 	}
-	id, err := r.Up.StartRun(ctx, jobID, r.runMeta(e, "quality", settings))
+	id, err := r.Up.StartRun(ctx, jobID, r.runMeta(ctx, e, c, "quality", settings))
 	if err != nil {
 		return err
 	}

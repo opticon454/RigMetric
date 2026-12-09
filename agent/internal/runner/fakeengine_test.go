@@ -30,11 +30,13 @@ type fault struct {
 	textTools         bool // the engine leaves the model's tool call in the text instead of parsing it
 	omitSpeedUsage    bool
 	shortSpeed        bool // the stream stops early although more tokens were asked for
+	version           string
 }
 
 type fakeEngine struct {
 	*httptest.Server
 	probes, questions atomic.Int32
+	versionProbes     atomic.Int32
 	mu                sync.Mutex
 	bodies            []map[string]interface{}
 }
@@ -43,6 +45,14 @@ func newFakeEngine(t *testing.T, f fault) *fakeEngine {
 	fe := &fakeEngine{}
 	fe.Server = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
+		case "/version":
+			fe.versionProbes.Add(1)
+			if f.version == "" {
+				http.NotFound(w, r)
+			} else {
+				_ = json.NewEncoder(w).Encode(map[string]string{"version": f.version})
+			}
+			return
 		case "/props", "/upstream/m/props":
 			if f.contextSize > 0 {
 				fmt.Fprintf(w, `{"default_generation_settings":{"n_ctx":%d}}`, f.contextSize)
