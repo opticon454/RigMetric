@@ -39,9 +39,10 @@ func TestVerdictThresholds(t *testing.T) {
 	}{
 		{"clean", Result{Total: 100, Correct: 60}, StatusComplete, ""},
 		{"truncation at the limit", Result{Total: 100, Truncated: 5}, StatusComplete, ""},
-		{"truncation over the limit", Result{Total: 100, Truncated: 6}, StatusInvalid, "6 of 100 replies were cut off"},
+		{"truncation over the old threshold", Result{Total: 100, Truncated: 6}, StatusComplete, ""},
 		{"failed requests", Result{Total: 100, Errors: 3}, StatusInvalid, "3 of 100 requests failed"},
-		{"unreadable answers", Result{Total: 100, Unreadable: 6}, StatusInvalid, "6 of 100 answers could not be read"},
+		{"unreadable answers", Result{Total: 100, Unreadable: 100}, StatusComplete, ""},
+		{"zero questions", Result{}, StatusInvalid, "no questions were answered"},
 		{"public cut-offs and unreadable replies count", Result{Public: true, Total: 50, Errors: 1, Truncated: 10, Unreadable: 20}, StatusComplete, ""},
 		{"public harness failures", Result{Public: true, Total: 50, Errors: 2}, StatusInvalid, "2 of 50 requests failed"},
 		{"public thinking not switched off", Result{Public: true, Total: 50, Reasoning: 10}, StatusUnsupported, "thinking was not switched off"},
@@ -94,8 +95,8 @@ func TestRunCountsReasoningAndUnreadableAnswers(t *testing.T) {
 		t.Errorf("reasoning with thinking off must make the run unsupported, got %s", status)
 	}
 	res.Thinking = true
-	if status, reasons := Verdict(res); status != StatusInvalid || strings.Contains(strings.Join(reasons, ";"), "thinking") {
-		t.Errorf("with thinking on, reasoning is expected and only the unreadable answers count: %s %v", status, reasons)
+	if status, reasons := Verdict(res); status != StatusComplete || len(reasons) != 0 {
+		t.Errorf("with thinking on, reasoning is expected and unreadable answers still produce a complete score: %s %v", status, reasons)
 	}
 }
 
@@ -147,7 +148,7 @@ func TestMMLUProGuessesWhenExtractionFails(t *testing.T) {
 		t.Fatalf("expected both seeded guesses to count and the reply counts to remain: %+v", res)
 	}
 }
-func TestRetainedQualityMethodIDs(t *testing.T) {
+func TestGeneratedMethodIDsChange(t *testing.T) {
 	for _, fixture := range []struct {
 		name string
 		ids  [2]string
@@ -165,9 +166,45 @@ func TestRetainedQualityMethodIDs(t *testing.T) {
 		}
 		questions := QuestionsHash(set.Questions(100))
 		for i, thinking := range []bool{false, true} {
-			if got := MethodID(fixture.name, questions, TemplateHash(set.Template(thinking))); got != fixture.ids[i] {
-				t.Errorf("%s thinking=%t: method ID %s, want %s", fixture.name, thinking, got, fixture.ids[i])
+			if got := MethodID(fixture.name, questions, TemplateHash(set.Template(thinking))); got == fixture.ids[i] {
+				t.Errorf("%s thinking=%t still uses the previous method ID %s", fixture.name, thinking, got)
 			}
 		}
+	}
+}
+
+func TestPublicMethodIDIsRetained(t *testing.T) {
+	if got := MethodID("mmlupro", "q", "t", "10%", "revision"); got != "c3a25bba7669709127b88936fa21de2c" {
+		t.Errorf("public method ID changed: %s", got)
+	}
+}
+
+func TestGeneratedRunScoresCutOffAndOffFormatRepliesWrong(t *testing.T) {
+	replies := []struct{ text, finish string }{
+		{"Answer: 4", "stop"},
+		{"Answer: 4", "length"},
+		{"I think it is four.", "stop"},
+	}
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		reply := replies[0]
+		replies = replies[1:]
+		_ = json.NewEncoder(w).Encode(map[string]interface{}{"choices": []map[string]interface{}{{
+			"message": map[string]string{"content": reply.text}, "finish_reason": reply.finish}}})
+	}))
+	t.Cleanup(srv.Close)
+	qs := []Question{
+		{Index: 0, Reference: "4", Meta: map[string]interface{}{"number": true}},
+		{Index: 1, Reference: "4", Meta: map[string]interface{}{"number": true}},
+		{Index: 2, Reference: "4", Meta: map[string]interface{}{"number": true}},
+	}
+	var records []Record
+	score := Run(context.Background(), sets["reasoning"], qs, false, &engine.Client{BaseURL: srv.URL, Model: "m"}, nil,
+		func(record Record) { records = append(records, record) }, 1)
+	status, reasons := Verdict(score)
+	if status != StatusComplete || len(reasons) != 0 || score.Answered() != 3 || score.Correct != 1 || score.Unreadable != 1 || score.Truncated != 1 {
+		t.Fatalf("result: %+v, %s %v", score, status, reasons)
+	}
+	if len(records) != 3 || !records[0].Correct || records[1].Correct || records[2].Correct || !records[2].Unreadable {
+		t.Fatalf("records: %+v", records)
 	}
 }

@@ -218,7 +218,6 @@ func TestEnginesThatFailInEachKnownWayNeverProduceAScore(t *testing.T) {
 	}{
 		{"a failed thinking probe", "quality.reasoning", fault{failThinkingProbe: true}, 5, "invalid", "thinking probe request failed"},
 		{"a wrong template", "quality.reasoning", fault{ignoreSystem: true}, 5, "invalid", "template check failed"},
-		{"cut-off replies", "quality.reasoning", fault{cutOff: true}, 10, "invalid", "cut off by the token limit"},
 		{"failed requests", "quality.reasoning", fault{failEvery: 4}, 12, "invalid", "requests failed"},
 		{"reasoning while thinking is off", "quality.instructions", fault{reasonOnQuestions: true}, 6, "unsupported", "thinking was not switched off"},
 		{"broken tool calls", "quality.tools", fault{textTools: true}, 5, "unsupported", "did not return the model's tool call"},
@@ -482,8 +481,8 @@ func TestPublicRunScoringAndValidity(t *testing.T) {
 				if err := r.Step(context.Background(), "j", "quality.reasoning", Message{"size": float64(2)}); err != nil {
 					t.Fatal(err)
 				}
-				if status, summary := finishOf(t, up); status != "invalid" || summary["truncated"] != 2 {
-					t.Fatalf("generated cut-offs must invalidate the run: %s %v", status, summary)
+				if status, summary := finishOf(t, up); status != "complete" || summary["correct"] != 0 || summary["truncated"] != 2 || summary["unreadable"] != 2 {
+					t.Fatalf("generated cut-offs must count as wrong: %s %v", status, summary)
 				}
 			}
 		})

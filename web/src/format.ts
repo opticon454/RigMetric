@@ -7,7 +7,7 @@ export function Format_QualityScore(percent: number | null | undefined, counts?:
   if (percent == null) return 'n/a'
   const notes = []
   if (counts?.truncated) notes.push(`${num(counts.truncated, 0)} cut off`)
-  if (counts?.unreadable) notes.push(`${num(counts.unreadable, 0)} unreadable`)
+  if (counts?.unreadable != null) notes.push(`${num(counts.unreadable, 0)} unreadable`)
   return `${num(percent, 1)}%${notes.length ? ` (${notes.join(', ')})` : ''}`
 }
 

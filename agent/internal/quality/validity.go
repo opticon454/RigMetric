@@ -12,12 +12,10 @@ import (
 	"strings"
 )
 
-// A run counts only when the test worked (docs/plan-measurement-accuracy.md). Above these shares it did not measure what it claims.
+// A run counts only when the test worked (docs/plan-measurement-accuracy.md).
 const (
-	MaxTruncated  = 0.05 // replies cut off by the token limit, of the answered questions
-	MaxErrors     = 0.02 // failed requests, of all questions
-	MaxUnreadable = 0.05 // answers the grader could not read, of the answered questions
-	MaxReasoning  = 0.05 // replies with reasoning while the template switched thinking off, of the answered questions
+	MaxErrors    = 0.02 // failed requests, of all questions
+	MaxReasoning = 0.05 // replies with reasoning while the template switched thinking off, of the answered questions
 )
 
 // Run statuses beside complete: invalid means the test did not work; unsupported means the engine cannot do what the test needs.
@@ -53,7 +51,7 @@ func Reasoned(content, reasoning string) bool {
 }
 
 // Verdict decides whether a finished run counts. Unsupported (the engine did not switch thinking off) comes first, because it explains the
-// other symptoms; otherwise every broken threshold is listed.
+// other symptoms.
 func Verdict(r Result) (string, []string) {
 	answered := r.Answered()
 	share := func(n, of int) float64 {
@@ -65,18 +63,11 @@ func Verdict(r Result) (string, []string) {
 	if !r.Thinking && share(r.Reasoning, answered) > MaxReasoning {
 		return StatusUnsupported, []string{fmt.Sprintf("thinking was not switched off: %d of %d replies reasoned", r.Reasoning, answered)}
 	}
-	var reasons []string
 	if share(r.Errors, r.Total) > MaxErrors {
-		reasons = append(reasons, fmt.Sprintf("%d of %d requests failed", r.Errors, r.Total))
+		return StatusInvalid, []string{fmt.Sprintf("%d of %d requests failed", r.Errors, r.Total)}
 	}
-	if !r.Public && share(r.Truncated, answered) > MaxTruncated {
-		reasons = append(reasons, fmt.Sprintf("%d of %d replies were cut off by the token limit", r.Truncated, answered))
-	}
-	if !r.Public && share(r.Unreadable, answered) > MaxUnreadable {
-		reasons = append(reasons, fmt.Sprintf("%d of %d answers could not be read", r.Unreadable, answered))
-	}
-	if len(reasons) > 0 {
-		return StatusInvalid, reasons
+	if !r.Public && answered <= 0 {
+		return StatusInvalid, []string{"no questions were answered"}
 	}
 	return StatusComplete, nil
 }
@@ -87,7 +78,7 @@ var source embed.FS
 var sourceHash = hashQualitySource("")
 var coreSourceHash = hashQualitySource("Get-NeedleQuestions.go")
 
-// Template probe fixes can preserve a scoring method when questions, requests and grading are identical.
+// Compatibility entries preserve a scoring method when questions, requests and grading are identical.
 // Match complete source digests so any later scoring change gets a new method ID.
 //
 //go:embed Get-MethodCompatibility.json
@@ -126,6 +117,11 @@ func MethodID(set, questionsSHA, templateSHA string, revision ...string) string 
 	codeHash := coreSourceHash
 	if set == "needle" {
 		codeHash = sourceHash
+	}
+	if registered := sets[set]; registered.Public != nil {
+		if previous := methodCompatibility["public:"+codeHash]; previous != "" {
+			codeHash = previous
+		}
 	}
 	if previous := methodCompatibility[codeHash]; previous != "" {
 		codeHash = previous
