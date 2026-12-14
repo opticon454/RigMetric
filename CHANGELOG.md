@@ -1,3 +1,8 @@
+## 20261214-2012
+
+- Score unreadable and token-limited generated replies as wrong and show the counts with the score. All six generated sets use newly versioned method IDs at every size and thinking mode.
+- Add a database rescoring command that retains the original generated-set records and reports missing reply evidence.
+
 ## 20261214-1842
 
 - Restore the v1.1.0 quality method IDs accidentally changed by the v1.1.2 template validation release. Check all six generated sets in both thinking modes against their existing method IDs.

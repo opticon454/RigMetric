@@ -43,7 +43,7 @@ The code stays in Git history.
 
 ## A result counts only when the test worked
 
-- A run is invalid, with the reason stored, when more than 5% of replies were cut off, more than 2% of requests failed, more than 5% of answers could not be read, the model reasoned while thinking was off, the template check failed, or speed samples were shorter than asked. Invalid runs are never ranked.
+- An unreadable answer or a reply cut off at the output token limit counts as a wrong answer in generated tests. Invalid runs include template-check failures, generated sets with zero answers, quality sets with more than 2% request failures, and speed runs with shorter samples than requested. A thinking-off quality set is unsupported if more than 5% of its replies contain reasoning. Only complete runs are ranked.
 - When an engine cannot do something (read a model's tool calls, switch thinking off), the result is "unsupported on this engine", never 0.
 - The score is correct answers over answered questions, with errors and cut-off replies shown beside it.
 - A failed step is recorded and the job carries on with the next one.

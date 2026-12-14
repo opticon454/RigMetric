@@ -36,13 +36,26 @@ The default `off` mode requests greedy decoding with seed `20261127`. Thinking `
 
 The score is correct answers divided by answered questions, with a 95% Wilson interval. Failed requests and sandbox infrastructure errors are reported separately. A leading `<think>` block is removed before grading. A non-empty block, a reasoning field or a raw analysis channel counts as reasoning.
 
-A run is invalid if more than 2% of requests fail. Generated tests are also invalid if more than 5% of answered replies are cut off or more than 5% are unreadable. A generated run where every request fails is recorded as failed. A thinking-off run is unsupported above 5% of answered replies containing reasoning. This check takes precedence over the invalidity thresholds. Invalid or unsupported results are excluded from rankings.
+Generated tests count an unreadable answer or a reply cut off at the output token limit as wrong. Both counts accompany the score and can overlap. The reply budgets above apply. A run is invalid if more than 2% of requests fail. A generated set with zero answered questions cannot count, and a generated run where every request fails is recorded as failed. A thinking-off run is unsupported above 5% of answered replies containing reasoning. Invalid and unsupported results are excluded from rankings.
 
 Long context and long-context needle report unsupported when the declared context is too small for the prompt and reply budget. A public run can also be unsupported if the engine's tokeniser shows that a prompt cannot fit. RigMetric uses the configured profile's context or the serving limit reported by the engine. It also recognises context rejections from engines without context metadata.
 
 A graded run records its `method_id`, a hash of the set, the generated questions, the request template and the quality code, including the sandbox Dockerfile. Different sizes and thinking modes have different method IDs. Comparisons require the same method ID. See [dashboards](dashboards.md).
 
 Questions are sent to the model one at a time. Coding grades replies in up to four concurrent sandboxes by default (`grade_workers`). A failed step is recorded and the job continues with the next step.
+
+### Rescoring generated sets from v1.1
+
+On the release checkout, generate the method map for the question counts in your database. The command defaults to 100 and 500. The PostgreSQL backup must cover the runs, scores and per-question samples.
+
+```bash
+cd agent
+go run ./cmd/Get-QualityMethods 100 500 > Get-QualityMethods.json
+cd ..
+docker compose -f deploy/docker-compose.yml exec -T server python -m app.Invoke_QualityRescore < agent/Get-QualityMethods.json
+```
+
+Review the dry-run JSON and pass `--apply` to write the results in one transaction. Run the command again after older agents finish their active jobs to pick up late results. Use `--include-compatible-development` on the method command for pre-release development results with the matching questions, request template and per-question grader. Originals are retained under `summary.quality_rescore` on the same run ID. The sample's `original_correct` records any changed per-question grade. The report identifies runs with missing or inconsistent evidence for follow-up.
 
 ## The sandbox
 

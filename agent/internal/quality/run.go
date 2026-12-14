@@ -210,7 +210,7 @@ func Run(ctx context.Context, set Set, qs []Question, thinking bool, c engine.Mo
 			rec.Unreadable = err == nil && !score.Readable
 			if err == nil {
 				rec.Metrics = score.Metrics
-				if set.Public != nil && (rec.Finish == "length" || rec.Unreadable) {
+				if rec.Finish == "length" || rec.Unreadable {
 					rec.Correct = false
 					for name, measure := range rec.Metrics {
 						rec.Metrics[name] = Measure{0, measure[1]}
