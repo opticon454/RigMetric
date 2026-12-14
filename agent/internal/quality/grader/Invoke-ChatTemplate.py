@@ -5,12 +5,26 @@ import json
 import sys
 from datetime import datetime
 
-from jinja2.ext import loopcontrols
+from jinja2 import nodes
+from jinja2.ext import Extension, loopcontrols
 from jinja2.sandbox import ImmutableSandboxedEnvironment
 
 
 class Rejected(Exception):
     pass
+
+
+class Generation(Extension):
+    tags = {"generation"}
+
+    def parse(self, parser):
+        lineno = next(parser.stream).lineno
+        body = parser.parse_statements(("name:endgeneration",), drop_needle=True)
+        return nodes.CallBlock(self.call_method("render_generation"), [], [], body).set_lineno(lineno)
+
+    def render_generation(self, caller):
+        # Transformers uses this block to track assistant token spans. Only the prompt text is needed here.
+        return caller()
 
 
 def raise_exception(message):
@@ -24,13 +38,14 @@ def tojson(value, ensure_ascii=False, indent=None, separators=None, sort_keys=Fa
 data = json.load(sys.stdin)
 # The agent's local time, so dated templates match an engine on the same host rather than the container's UTC clock.
 now = datetime.fromisoformat(data['now'])
-env = ImmutableSandboxedEnvironment(trim_blocks=True, lstrip_blocks=True, extensions=[loopcontrols])
+env = ImmutableSandboxedEnvironment(trim_blocks=True, lstrip_blocks=True, extensions=[loopcontrols, Generation])
 env.filters['tojson'] = tojson
 env.globals['raise_exception'] = raise_exception
 env.globals['strftime_now'] = now.strftime
 try:
     prompt = env.from_string(data['template']).render(messages=data['messages'], add_generation_prompt=True,
-                                                      bos_token=data['bos'], eos_token=data['eos'])
+                                                      bos_token=data['bos'], eos_token=data['eos'],
+                                                      **data.get('chat_template_kwargs', {}))
     out = {'prompt': prompt}
 except Rejected as e:
     out = {'error': str(e), 'rejected': True}

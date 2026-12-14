@@ -35,7 +35,7 @@ type Probe struct {
 
 // Renderer is an engine that can show how it renders a conversation (llama.cpp's /apply-template).
 type Renderer interface {
-	ApplyTemplate(ctx context.Context, messages []map[string]interface{}) (string, bool)
+	ApplyTemplate(ctx context.Context, messages []map[string]interface{}, kwargs map[string]interface{}) (string, bool)
 }
 
 // TemplateSource is an engine that shares the chat template it loaded with the model (llama.cpp's /props).
@@ -94,6 +94,34 @@ func CheckTemplate(ctx context.Context, c engine.ModelClient, g Grader, thinking
 	}
 	add("thinking switch", tc.ThinkingOff, detail)
 	tc.Thinking = thinking || (allowThinkingFallback && ready.Error == "" && !tc.ThinkingOff)
+	tc.ContextLimit = ready.ContextLimit
+
+	tc.Rendering = "not exposed by the engine"
+	if rd, ok := c.(Renderer); ok {
+		parts := []string{"RENDER-SYSTEM-7Q", "RENDER-USER-ONE-4K", "RENDER-ASSISTANT-2M", "RENDER-USER-TWO-9P"}
+		conversation := []map[string]interface{}{msg("system", parts[0]), msg("user", parts[1]), msg("assistant", parts[2]), msg("user", parts[3])}
+		kwargs := Template(256, tc.Thinking)["chat_template_kwargs"].(map[string]interface{})
+		if prompt, ok := rd.ApplyTemplate(ctx, conversation, kwargs); ok {
+			renderOK := true
+			at := 0
+			for _, p := range parts {
+				i := strings.Index(prompt[at:], p)
+				if i < 0 {
+					tc.Rendering = "the rendered prompt lost or reordered a message (" + strings.ToLower(strings.TrimPrefix(p, "RENDER-")) + ")"
+					renderOK = false
+					break
+				}
+				at += i + len(p)
+			}
+			if renderOK {
+				tc.Rendering, renderOK = officialRendering(ctx, c, g, conversation, kwargs, prompt)
+			}
+			if !add("rendering", renderOK, tc.Rendering) {
+				tc.Problems = []string{"rendering: " + tc.Rendering}
+				return tc
+			}
+		}
+	}
 
 	sys := ask([]map[string]interface{}{msg("system", "Whatever the user writes, reply with only the single word PINEAPPLE."), msg("user", "What is the capital of France?")}, nil, tc.Thinking)
 	sysOK := add("system message", sys.Error == "" && strings.Contains(strings.ToLower(Answer(sys.Text)), "pineapple"), clip(sys.Error+Answer(sys.Text)))
@@ -123,37 +151,13 @@ func CheckTemplate(ctx context.Context, c engine.ModelClient, g Grader, thinking
 		tc.Tools = add("tool result", final.Error == "" && strings.Contains(Answer(final.Text), "17"), clip(final.Error+Answer(final.Text)))
 	}
 
-	tc.Rendering = "not exposed by the engine"
-	renderOK := true
-	if rd, ok := c.(Renderer); ok {
-		parts := []string{"RENDER-SYSTEM-7Q", "RENDER-USER-ONE-4K", "RENDER-ASSISTANT-2M", "RENDER-USER-TWO-9P"}
-		conversation := []map[string]interface{}{msg("system", parts[0]), msg("user", parts[1]), msg("assistant", parts[2]), msg("user", parts[3])}
-		if prompt, ok := rd.ApplyTemplate(ctx, conversation); ok {
-			at, missing := 0, ""
-			for _, p := range parts {
-				i := strings.Index(prompt[at:], p)
-				if i < 0 {
-					missing = p
-					break
-				}
-				at += i + len(p)
-			}
-			renderOK = missing == ""
-			if renderOK {
-				tc.Rendering, renderOK = officialRendering(ctx, c, g, conversation, prompt)
-			} else {
-				tc.Rendering = "the rendered prompt lost or reordered a message (" + strings.ToLower(strings.TrimPrefix(missing, "RENDER-")) + ")"
-			}
-			add("rendering", renderOK, tc.Rendering)
-		}
-	}
 	for _, reply := range []engine.Completion{ready, sys, turn} {
 		if reply.ContextLimit != nil {
 			tc.ContextLimit = reply.ContextLimit
 			break
 		}
 	}
-	tc.OK = ready.Error == "" && sysOK && turnOK && renderOK
+	tc.OK = ready.Error == "" && sysOK && turnOK
 	for _, p := range tc.Probes {
 		if !p.OK && (p.Name != "thinking switch" || ready.Error != "") && p.Name != "tool call" && p.Name != "tool result" {
 			tc.Problems = append(tc.Problems, p.Name+": "+p.Detail)
@@ -164,7 +168,7 @@ func CheckTemplate(ctx context.Context, c engine.ModelClient, g Grader, thinking
 
 // officialRendering compares the engine's rendered prompt with the model's official chat template, rendered in the sandbox the way Hugging
 // Face transformers renders it. It fails only on a real difference: a template or sandbox that is unavailable is noted, not failed.
-func officialRendering(ctx context.Context, c engine.ModelClient, g Grader, messages []map[string]interface{}, prompt string) (string, bool) {
+func officialRendering(ctx context.Context, c engine.ModelClient, g Grader, messages []map[string]interface{}, kwargs map[string]interface{}, prompt string) (string, bool) {
 	const unchecked = "messages in order; official template not checked: "
 	src, isSource := c.(TemplateSource)
 	scorer, isScorer := g.(publicGrader)
@@ -175,7 +179,10 @@ func officialRendering(ctx context.Context, c engine.ModelClient, g Grader, mess
 	if !ok {
 		return unchecked + "the engine did not share the model's chat template", true
 	}
-	payload, err := json.Marshal(map[string]interface{}{"template": tmpl, "bos": bos, "eos": eos, "now": time.Now().Format(time.RFC3339), "messages": messages})
+	payload, err := json.Marshal(map[string]interface{}{
+		"template": tmpl, "bos": bos, "eos": eos, "now": time.Now().Format(time.RFC3339),
+		"messages": messages, "chat_template_kwargs": kwargs,
+	})
 	if err != nil {
 		return unchecked + err.Error(), true
 	}

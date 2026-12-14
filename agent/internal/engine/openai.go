@@ -382,14 +382,16 @@ func (c *Client) Complete(ctx context.Context, body map[string]interface{}) Comp
 
 // ApplyTemplate asks a llama.cpp-style server how it renders messages for the model (POST /apply-template). ok is false when the server
 // does not expose that endpoint, which is normal for most engines and every cloud provider.
-func (c *Client) ApplyTemplate(ctx context.Context, messages []map[string]interface{}) (prompt string, ok bool) {
+func (c *Client) ApplyTemplate(ctx context.Context, messages []map[string]interface{}, kwargs map[string]interface{}) (prompt string, ok bool) {
 	if c.Kind != "" {
 		return "", false
 	}
 	var out struct {
 		Prompt string `json:"prompt"`
 	}
-	ok = c.queryModel(ctx, "", "/apply-template", map[string]interface{}{"messages": messages}, &out)
+	ok = c.queryModel(ctx, "", "/apply-template", map[string]interface{}{
+		"messages": messages, "chat_template_kwargs": kwargs,
+	}, &out)
 	return out.Prompt, ok && out.Prompt != ""
 }
 
