@@ -1,7 +1,11 @@
+## 20261214-1842
+
+- Restore the v1.1.0 quality method IDs accidentally changed by the v1.1.2 template validation release. Check all six generated sets in both thinking modes against their existing method IDs.
+
 ## 20261214-1816
 
 - Compare the engine and reference chat templates using the thinking mode selected for the questions. Reject a render mismatch before the remaining inference probes.
-- Render Transformers generation blocks in the template sandbox. Existing questions, grading and quality method IDs are preserved.
+- Render Transformers generation blocks in the template sandbox. Existing questions and grading are preserved.
 
 ## 20261214-1447
 
