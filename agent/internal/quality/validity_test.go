@@ -147,3 +147,27 @@ func TestMMLUProGuessesWhenExtractionFails(t *testing.T) {
 		t.Fatalf("expected both seeded guesses to count and the reply counts to remain: %+v", res)
 	}
 }
+func TestRetainedQualityMethodIDs(t *testing.T) {
+	for _, fixture := range []struct {
+		name string
+		ids  [2]string
+	}{
+		{"tools", [2]string{"3fa4c4cdbbbed2e5c015846afd9ae19d", "9f5ff9e0b8631ac96cb4981ac8ab6031"}},
+		{"instructions", [2]string{"511eeb36098b9c86059b68cd8caa8f89", "9407c6c67b0301af1221355c29cb623e"}},
+		{"coding", [2]string{"253f20c75281539b3ea46ddc393623a8", "721d62d5354f4a8920167dca39d5a2fc"}},
+		{"reasoning", [2]string{"16344a60cffad9fc19baa4d4436a36f0", "53163ba314eddeceb22f354da24e0012"}},
+		{"longcontext", [2]string{"60cf279a6397ba574d2149dd0c9cf7dd", "f90ed950f3e89d617318f2c4d99db8b8"}},
+		{"needle", [2]string{"d84bffb574ca6b8a3ab937a18d37b500", "37b5fd14d89bfff07b862bee71aa3b68"}},
+	} {
+		set, err := Get(fixture.name)
+		if err != nil {
+			t.Fatal(err)
+		}
+		questions := QuestionsHash(set.Questions(100))
+		for i, thinking := range []bool{false, true} {
+			if got := MethodID(fixture.name, questions, TemplateHash(set.Template(thinking))); got != fixture.ids[i] {
+				t.Errorf("%s thinking=%t: method ID %s, want %s", fixture.name, thinking, got, fixture.ids[i])
+			}
+		}
+	}
+}
