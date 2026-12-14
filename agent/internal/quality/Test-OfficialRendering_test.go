@@ -35,7 +35,9 @@ type modeClient struct {
 	reasons    bool
 	want       bool
 	dropTurn   bool
+	rawThought bool
 	inferences int
+	modes      []bool
 }
 
 func (c *modeClient) ModelName() string { return "test" }
@@ -50,14 +52,30 @@ func (c *modeClient) Complete(_ context.Context, body map[string]interface{}) en
 		}
 		return engine.Completion{Text: "READY"}
 	}
-	if body["chat_template_kwargs"].(map[string]interface{})["enable_thinking"] != c.want {
+	on := body["chat_template_kwargs"].(map[string]interface{})["enable_thinking"].(bool)
+	if !c.rawThought && on != c.want {
 		c.t.Fatal("completion used a different thinking mode from the render probe")
 	}
-	return engine.Completion{Text: "PINEAPPLE HELIOTROPE"}
+	messages := body["messages"].([]map[string]interface{})
+	switch messages[0]["role"] {
+	case "system":
+		if c.rawThought {
+			if budget := body["max_tokens"]; !on && budget == 256 {
+				return engine.Completion{Text: "I was asked to say PINEAPPLE.", FinishReason: "length"}
+			}
+			return engine.Completion{Text: "I should follow the system instruction.\n</think>\nPINEAPPLE"}
+		}
+		return engine.Completion{Text: "PINEAPPLE"}
+	case "user":
+		return engine.Completion{Text: "HELIOTROPE"}
+	}
+	return engine.Completion{}
 }
 
 func (c *modeClient) ApplyTemplate(_ context.Context, messages []map[string]interface{}, kwargs map[string]interface{}) (string, bool) {
-	if kwargs["enable_thinking"] != c.want {
+	on := kwargs["enable_thinking"].(bool)
+	c.modes = append(c.modes, on)
+	if !c.rawThought && on != c.want {
 		c.t.Fatalf("engine render used kwargs %v", kwargs)
 	}
 	var prompt strings.Builder
@@ -67,6 +85,22 @@ func (c *modeClient) ApplyTemplate(_ context.Context, messages []map[string]inte
 		}
 	}
 	return prompt.String(), true
+}
+
+func TestTemplateProbeRetriesUnsplitReasoningAndChecksFinalAnswer(t *testing.T) {
+	client := &modeClient{t: t, rawThought: true}
+	result := CheckTemplate(context.Background(), client, nil, false, true)
+	if !result.OK || !result.Thinking || result.ThinkingOff || !result.UnexpectedReasoning ||
+		len(client.modes) != 2 || client.modes[0] || !client.modes[1] {
+		t.Fatalf("expected thinking-on fallback after the short system reply: %+v, renders %v", result, client.modes)
+	}
+	if result := CheckTemplate(context.Background(), &modeClient{t: t, rawThought: true}, nil, false, false); result.Thinking || !result.UnexpectedReasoning {
+		t.Fatalf("public benchmarks must report unexpected reasoning without switching mode: %+v", result)
+	}
+	reply := probeReply(engine.Completion{Text: "The instructions mention PINEAPPLE.\n</think>\nParis."})
+	if probeWord(reply, "PINEAPPLE") || !Reasoned(reply.Text, reply.Reasoning) {
+		t.Fatalf("reasoning text must not satisfy the system-message probe: %+v", reply)
+	}
 }
 
 type modeSandbox struct {
@@ -125,6 +159,7 @@ func TestOfficialRenderingComparison(t *testing.T) {
 	}{
 		{"matches once BOS and EOS are set aside", client, fakeSandbox{`{"prompt":"<s>A B</s>"}`}, "A B", true, "matched the official template"},
 		{"engine that keeps the BOS", client, fakeSandbox{`{"prompt":"<s>A B"}`}, "<s>A B", true, "matched the official template"},
+		{"date replay matches", client, fakeSandbox{`{"prompt":"A 2026-01-02 B","date_matched":true}`}, "A 2026-01-01 B", true, "using the engine's calendar date"},
 		{"a real difference fails", client, fakeSandbox{`{"prompt":"<s>[INST] A B"}`}, "A B", false, `differs from the official template at character 0: expected "[INST] A B"`},
 		{"a refused conversation is noted, not failed", client, fakeSandbox{`{"error":"System role not supported","rejected":true}`}, "A B", true, "could not render the probe conversation: System role not supported"},
 		{"no template from the engine", templateClient{}, fakeSandbox{`{}`}, "A B", true, "the engine did not share"},
@@ -134,6 +169,40 @@ func TestOfficialRenderingComparison(t *testing.T) {
 		got, ok := officialRendering(context.Background(), tc.c, tc.g, probeConversation, nil, tc.engine)
 		if ok != tc.ok || !strings.Contains(got, tc.message) {
 			t.Errorf("%s: got (%q, %v)", tc.name, got, ok)
+		}
+	}
+}
+
+func TestChatTemplateDatesAcrossMidnight(t *testing.T) {
+	if out, err := exec.Command("docker", "version", "--format", "{{.Server.Os}}").Output(); err != nil || strings.TrimSpace(string(out)) != "linux" {
+		t.Skip("a Docker that runs Linux containers is not available")
+	}
+	g := &DockerGrader{}
+	ctx := context.Background()
+	if err := g.EnsureImage(ctx); err != nil {
+		t.Fatal(err)
+	}
+	cases := []struct {
+		template, engine string
+		match            bool
+	}{
+		{"Current date: {{ strftime_now('%Y-%m-%d') }}\n{{ messages[0].content }}", "Current date: 2026-12-14\nS", true},
+		{"Today Date: {{ date_string | default('26 Jul 2024') }}\n{{ messages[0].content }}", "Today Date: 14 Dec 2026\nS", true},
+		{"Current date: {{ strftime_now('%Y-%m-%d') }}\n{{ messages[0].content }}", "Current date: 2026-12-14\nother", false},
+		{"Current date: {{ strftime_now('%Y-%m-%d') }}\n{{ messages[0].content }}", "Current date: 2026-02-30\nS", false},
+		{"Knowledge cutoff: 2024-06-01\n{{ messages[0].content }}", "Knowledge cutoff: 2024-06-02\nS", false},
+	}
+	for _, tc := range cases {
+		payload, _ := json.Marshal(map[string]interface{}{
+			"template": tc.template, "bos": "", "eos": "", "now": "2026-12-15T00:00:01+08:00",
+			"messages": probeConversation, "engine_prompt": tc.engine,
+		})
+		var out struct {
+			Matched bool   `json:"date_matched"`
+			Error   string `json:"error"`
+		}
+		if err := g.RunOfficial(ctx, chatTemplateRenderer, payload, &out); err != nil || out.Error != "" || out.Matched != tc.match {
+			t.Errorf("%q: got %+v, error %v, want match %t", tc.engine, out, err, tc.match)
 		}
 	}
 }

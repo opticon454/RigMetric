@@ -7,7 +7,6 @@ import (
 	"fmt"
 	"strconv"
 	"strings"
-	"time"
 
 	"rigmetric/agent/internal/engine"
 )
@@ -60,6 +59,22 @@ func clip(s string) string {
 	return s
 }
 
+// Some engines leave the opening think tag in the prompt and return only the closing tag in the reply.
+func probeReply(reply engine.Completion) engine.Completion {
+	if !strings.HasPrefix(strings.TrimSpace(reply.Text), "<think>") {
+		if reasoning, answer, ok := strings.Cut("\n"+reply.Text, "\n</think>"); ok {
+			reply.Reasoning += reasoning
+			reply.Text = strings.TrimLeft(answer, " \t\r\n")
+		}
+	}
+	return reply
+}
+
+func probeWord(reply engine.Completion, word string) bool {
+	answer := strings.Trim(Answer(reply.Text), " \t\r\n.\"'`*")
+	return reply.Error == "" && reply.FinishReason != "length" && strings.EqualFold(answer, word)
+}
+
 // CheckTemplate runs the probes. Generated tests can fall back to thinking on when the model reasons despite the switch.
 // g is the sandbox for rendering the official chat template; without it (nil, or no Docker) only the message order is checked.
 func CheckTemplate(ctx context.Context, c engine.ModelClient, g Grader, thinking, allowThinkingFallback bool) TemplateCheck {
@@ -76,7 +91,12 @@ func CheckTemplate(ctx context.Context, c engine.ModelClient, g Grader, thinking
 		for k, v := range Template(budget, on) {
 			body[k] = v
 		}
-		return c.Complete(ctx, body)
+		reply := c.Complete(ctx, body)
+		if !on && reply.Error == "" && reply.FinishReason == "length" {
+			body["max_tokens"] = 4096
+			reply = c.Complete(ctx, body)
+		}
+		return probeReply(reply)
 	}
 	add := func(name string, ok bool, detail string) bool {
 		tc.Probes = append(tc.Probes, Probe{name, ok, detail})
@@ -96,8 +116,12 @@ func CheckTemplate(ctx context.Context, c engine.ModelClient, g Grader, thinking
 	tc.Thinking = thinking || (allowThinkingFallback && ready.Error == "" && !tc.ThinkingOff)
 	tc.ContextLimit = ready.ContextLimit
 
-	tc.Rendering = "not exposed by the engine"
-	if rd, ok := c.(Renderer); ok {
+	checkRendering := func() bool {
+		tc.Rendering = "not exposed by the engine"
+		rd, ok := c.(Renderer)
+		if !ok {
+			return true
+		}
 		parts := []string{"RENDER-SYSTEM-7Q", "RENDER-USER-ONE-4K", "RENDER-ASSISTANT-2M", "RENDER-USER-TWO-9P"}
 		conversation := []map[string]interface{}{msg("system", parts[0]), msg("user", parts[1]), msg("assistant", parts[2]), msg("user", parts[3])}
 		kwargs := Template(256, tc.Thinking)["chat_template_kwargs"].(map[string]interface{})
@@ -118,16 +142,35 @@ func CheckTemplate(ctx context.Context, c engine.ModelClient, g Grader, thinking
 			}
 			if !add("rendering", renderOK, tc.Rendering) {
 				tc.Problems = []string{"rendering: " + tc.Rendering}
-				return tc
+				return false
+			}
+		}
+		return true
+	}
+	if !checkRendering() {
+		return tc
+	}
+
+	systemMessages := []map[string]interface{}{msg("system", "Whatever the user writes, reply with only the single word PINEAPPLE."), msg("user", "What is the capital of France?")}
+	turnMessages := []map[string]interface{}{msg("user", "Please remember this code word: HELIOTROPE."), msg("assistant", "I will remember the code word."),
+		msg("user", "What was the code word I gave you? Reply with the word only.")}
+	sys, turn := ask(systemMessages, nil, tc.Thinking), ask(turnMessages, nil, tc.Thinking)
+	if !tc.Thinking && (Reasoned(sys.Text, sys.Reasoning) || Reasoned(turn.Text, turn.Reasoning)) {
+		tc.UnexpectedReasoning, tc.ThinkingOff = true, false
+		if ready.Error == "" {
+			tc.Probes[0] = Probe{"thinking switch", false, "the model reasoned with thinking off"}
+			if allowThinkingFallback {
+				tc.Thinking = true
+				tc.Probes = tc.Probes[:1]
+				if !checkRendering() {
+					return tc
+				}
+				sys, turn = ask(systemMessages, nil, true), ask(turnMessages, nil, true)
 			}
 		}
 	}
-
-	sys := ask([]map[string]interface{}{msg("system", "Whatever the user writes, reply with only the single word PINEAPPLE."), msg("user", "What is the capital of France?")}, nil, tc.Thinking)
-	sysOK := add("system message", sys.Error == "" && strings.Contains(strings.ToLower(Answer(sys.Text)), "pineapple"), clip(sys.Error+Answer(sys.Text)))
-	turn := ask([]map[string]interface{}{msg("user", "Please remember this code word: HELIOTROPE."), msg("assistant", "I will remember the code word."),
-		msg("user", "What was the code word I gave you? Reply with the word only.")}, nil, tc.Thinking)
-	turnOK := add("earlier turn", turn.Error == "" && strings.Contains(strings.ToLower(Answer(turn.Text)), "heliotrope"), clip(turn.Error+Answer(turn.Text)))
+	sysOK := add("system message", probeWord(sys, "PINEAPPLE"), clip(sys.Error+Answer(sys.Text)))
+	turnOK := add("earlier turn", probeWord(turn, "HELIOTROPE"), clip(turn.Error+Answer(turn.Text)))
 
 	question := []map[string]interface{}{msg("user", "What is the weather in Lyon right now? Use the tool.")}
 	first := ask(question, []map[string]interface{}{probeWeather}, tc.Thinking)
@@ -180,16 +223,17 @@ func officialRendering(ctx context.Context, c engine.ModelClient, g Grader, mess
 		return unchecked + "the engine did not share the model's chat template", true
 	}
 	payload, err := json.Marshal(map[string]interface{}{
-		"template": tmpl, "bos": bos, "eos": eos, "now": time.Now().Format(time.RFC3339),
-		"messages": messages, "chat_template_kwargs": kwargs,
+		"template": tmpl, "bos": bos, "eos": eos, "messages": messages,
+		"chat_template_kwargs": kwargs, "engine_prompt": prompt,
 	})
 	if err != nil {
 		return unchecked + err.Error(), true
 	}
 	var out struct {
-		Prompt   string `json:"prompt"`
-		Error    string `json:"error"`
-		Rejected bool   `json:"rejected"`
+		Prompt      string `json:"prompt"`
+		Error       string `json:"error"`
+		Rejected    bool   `json:"rejected"`
+		DateMatched bool   `json:"date_matched"`
 	}
 	if err = scorer.RunOfficial(ctx, chatTemplateRenderer, payload, &out); err != nil {
 		return unchecked + clip(err.Error()), true
@@ -211,6 +255,9 @@ func officialRendering(ctx context.Context, c engine.ModelClient, g Grader, mess
 	want, got := trim(out.Prompt), trim(prompt)
 	if want == got {
 		return "matched the official template", true
+	}
+	if out.DateMatched {
+		return "matched the official template using the engine's calendar date", true
 	}
 	i := 0
 	for i < len(want) && i < len(got) && want[i] == got[i] {

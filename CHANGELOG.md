@@ -1,3 +1,8 @@
+## 20261215-0404
+
+- Accept an engine's calendar date during chat-template checks when the rest of the rendered prompt matches exactly.
+- Give cut-off probes more time to finish, check the final answer after reasoning and select thinking on for generated sets when the engine still reasons with thinking off. Preserve the v1.2.0 method IDs.
+
 ## 20261214-2012
 
 - Score unreadable and token-limited generated replies as wrong and show the counts with the score. All six generated sets use newly versioned method IDs at every size and thinking mode.
