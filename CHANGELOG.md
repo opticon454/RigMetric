@@ -1,3 +1,8 @@
+## 20261214-1816
+
+- Compare the engine and reference chat templates using the thinking mode selected for the questions. Reject a render mismatch before the remaining inference probes.
+- Render Transformers generation blocks in the template sandbox. Existing questions, grading and quality method IDs are preserved.
+
 ## 20261214-1447
 
 - Keep GPU and CPU temperature readings when thinning run telemetry and chart CPU package temperature when available.

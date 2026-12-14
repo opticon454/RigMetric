@@ -29,6 +29,90 @@ func (s fakeSandbox) RunOfficial(_ context.Context, _ string, _ []byte, out inte
 
 var probeConversation = []map[string]interface{}{msg("system", "S"), msg("user", "U")}
 
+type modeClient struct {
+	templateClient
+	t          *testing.T
+	reasons    bool
+	want       bool
+	dropTurn   bool
+	inferences int
+}
+
+func (c *modeClient) ModelName() string { return "test" }
+func (c *modeClient) Complete(_ context.Context, body map[string]interface{}) engine.Completion {
+	c.inferences++
+	if c.inferences == 1 {
+		if body["chat_template_kwargs"].(map[string]interface{})["enable_thinking"] != false {
+			c.t.Fatal("the first probe must request thinking off")
+		}
+		if c.reasons {
+			return engine.Completion{Text: "READY", Reasoning: "Thinking"}
+		}
+		return engine.Completion{Text: "READY"}
+	}
+	if body["chat_template_kwargs"].(map[string]interface{})["enable_thinking"] != c.want {
+		c.t.Fatal("completion used a different thinking mode from the render probe")
+	}
+	return engine.Completion{Text: "PINEAPPLE HELIOTROPE"}
+}
+
+func (c *modeClient) ApplyTemplate(_ context.Context, messages []map[string]interface{}, kwargs map[string]interface{}) (string, bool) {
+	if kwargs["enable_thinking"] != c.want {
+		c.t.Fatalf("engine render used kwargs %v", kwargs)
+	}
+	var prompt strings.Builder
+	for i, message := range messages {
+		if i != 2 || !c.dropTurn {
+			prompt.WriteString(message["content"].(string))
+		}
+	}
+	return prompt.String(), true
+}
+
+type modeSandbox struct {
+	fakeSandbox
+	t    *testing.T
+	want bool
+}
+
+func (s modeSandbox) RunOfficial(_ context.Context, _ string, payload []byte, out interface{}) error {
+	var data struct {
+		Kwargs map[string]bool `json:"chat_template_kwargs"`
+	}
+	if err := json.Unmarshal(payload, &data); err != nil {
+		return err
+	}
+	if value, ok := data.Kwargs["enable_thinking"]; !ok || value != s.want {
+		s.t.Fatalf("reference render used kwargs %v", data.Kwargs)
+	}
+	return json.Unmarshal([]byte(`{"prompt":"RENDER-SYSTEM-7QRENDER-USER-ONE-4KRENDER-ASSISTANT-2MRENDER-USER-TWO-9P"}`), out)
+}
+
+func TestTemplateRenderingUsesActualThinkingMode(t *testing.T) {
+	for _, test := range []struct {
+		name                               string
+		requested, reasons, fallback, want bool
+	}{
+		{"off", false, false, true, false},
+		{"explicit on", true, false, true, true},
+		{"fallback to on", false, true, true, true},
+		{"public tests do not fall back", false, true, false, false},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			client := &modeClient{templateClient: templateClient{template: "{{ messages }}"}, t: t, reasons: test.reasons, want: test.want}
+			result := CheckTemplate(context.Background(), client, modeSandbox{t: t, want: test.want}, test.requested, test.fallback)
+			if !result.OK || result.Thinking != test.want || result.Rendering != "matched the official template" {
+				t.Fatalf("unexpected template check: %+v", result)
+			}
+		})
+	}
+	client := &modeClient{t: t, dropTurn: true}
+	result := CheckTemplate(context.Background(), client, nil, false, true)
+	if result.OK || client.inferences != 1 || !strings.Contains(result.Rendering, "lost or reordered") {
+		t.Fatalf("broken rendering must stop after the thinking probe: %+v", result)
+	}
+}
+
 func TestOfficialRenderingComparison(t *testing.T) {
 	client := templateClient{template: "{{ messages }}", bos: "<s>", eos: "</s>"}
 	cases := []struct {
@@ -47,7 +131,7 @@ func TestOfficialRenderingComparison(t *testing.T) {
 		{"no sandbox", client, nil, "A B", true, "needs the model's template from the engine and the Docker sandbox"},
 	}
 	for _, tc := range cases {
-		got, ok := officialRendering(context.Background(), tc.c, tc.g, probeConversation, tc.engine)
+		got, ok := officialRendering(context.Background(), tc.c, tc.g, probeConversation, nil, tc.engine)
 		if ok != tc.ok || !strings.Contains(got, tc.message) {
 			t.Errorf("%s: got (%q, %v)", tc.name, got, ok)
 		}
@@ -70,16 +154,23 @@ func TestChatTemplateRendererSandbox(t *testing.T) {
 	dated := "{{ bos_token }}{% for message in messages %}{% if loop.first %}Today: {{ strftime_now('%Y-%m-%d') }}\n{% endif %}" +
 		"{{ message['role'] }}: {{ message['content'] | trim }}\n{% endfor %}"
 	noSystem := "{% if messages[0]['role'] == 'system' %}{{ raise_exception('System role not supported') }}{% endif %}x"
+	thinking := "{% generation %}{% if enable_thinking %}<think>{% else %}<think></think>{% endif %}{% endgeneration %}"
 	cases := []struct {
 		name, template, want string
 		rejected             bool
+		thinking             bool
 	}{
-		{"chatml", chatML, "<|im_start|>system\nS<|im_end|>\n<|im_start|>user\nU<|im_end|>\n<|im_start|>assistant\n", false},
-		{"dated", dated, "<s>Today: 2026-01-02\nsystem: S\nuser: U\n", false},
-		{"refuses a system message", noSystem, "", true},
+		{"chatml", chatML, "<|im_start|>system\nS<|im_end|>\n<|im_start|>user\nU<|im_end|>\n<|im_start|>assistant\n", false, false},
+		{"dated", dated, "<s>Today: 2026-01-02\nsystem: S\nuser: U\n", false, false},
+		{"refuses a system message", noSystem, "", true, false},
+		{"thinking off", thinking, "<think></think>", false, false},
+		{"thinking on", thinking, "<think>", false, true},
 	}
 	for _, tc := range cases {
-		payload, _ := json.Marshal(map[string]interface{}{"template": tc.template, "bos": "<s>", "eos": "</s>", "now": "2026-01-02T23:30:00+10:00", "messages": probeConversation})
+		payload, _ := json.Marshal(map[string]interface{}{
+			"template": tc.template, "bos": "<s>", "eos": "</s>", "now": "2026-01-02T23:30:00+10:00",
+			"messages": probeConversation, "chat_template_kwargs": map[string]bool{"enable_thinking": tc.thinking},
+		})
 		var out struct {
 			Prompt   string `json:"prompt"`
 			Error    string `json:"error"`

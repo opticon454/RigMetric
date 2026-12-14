@@ -4,6 +4,7 @@ import (
 	"crypto/sha256"
 	"embed"
 	"encoding/hex"
+	"encoding/json"
 	"fmt"
 	"io/fs"
 	"regexp"
@@ -86,6 +87,20 @@ var source embed.FS
 var sourceHash = hashQualitySource("")
 var coreSourceHash = hashQualitySource("Get-NeedleQuestions.go")
 
+// Template probe fixes can preserve a scoring method when questions, requests and grading are identical.
+// Match complete source digests so any later scoring change gets a new method ID.
+//
+//go:embed Get-MethodCompatibility.json
+var methodCompatibilityJSON []byte
+
+var methodCompatibility = func() map[string]string {
+	var digests map[string]string
+	if err := json.Unmarshal(methodCompatibilityJSON, &digests); err != nil {
+		panic(err)
+	}
+	return digests
+}()
+
 // hashQualitySource covers the package code and sandbox Dockerfile, excluding tests and any set-specific file named by the caller.
 func hashQualitySource(exclude string) string {
 	var names []string
@@ -109,10 +124,13 @@ func hashQualitySource(exclude string) string {
 // them. Results are compared only within one method ID, so a changed test can never be mixed with the old one.
 func MethodID(set, questionsSHA, templateSHA string, revision ...string) string {
 	codeHash := coreSourceHash
-	switch {
-	case set == "needle":
+	if set == "needle" {
 		codeHash = sourceHash
-	case coreSourceHash == needleReleaseCoreHash:
+	}
+	if previous := methodCompatibility[codeHash]; previous != "" {
+		codeHash = previous
+	}
+	if set != "needle" && codeHash == needleReleaseCoreHash {
 		codeHash = preNeedleCoreHash
 	}
 	parts := append([]string{"quality", set, questionsSHA, templateSHA, codeHash}, revision...)
