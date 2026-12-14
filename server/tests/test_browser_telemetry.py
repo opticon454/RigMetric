@@ -11,7 +11,7 @@ async def test_telemetry_detail_comparison_and_speed_badge(site, page):
     old = await Add_TestRun(pool, family='sensor-old', gpu_mode='GB10')
     new = await Add_TestRun(pool, family='sensor-new', gpu_mode='GB10')
     await Add_TestTelemetry(pool, old, [('gpu0', 'clock_sm_mhz', 1600), ('cpu', 'package_power_w', 35)])
-    await Add_TestTelemetry(pool, new, [('gpu0', 'clock_sm_mhz', 1500), ('gpu0', 'fan_pct', 40),
+    await Add_TestTelemetry(pool, new, [('gpu0', 'clock_sm_mhz', 1500), ('gpu0', 'fan_pct', 40), ('gpu0', 'temp_c', 65),
                                        ('gpu0', 'throttle_reasons', 0x04), ('cpu', 'fan_rpm', 900),
                                        ('cpu', 'package_temp_c', 66.5)])
     await page.goto(site.url + '/runs?q=sensor-')
@@ -23,6 +23,8 @@ async def test_telemetry_detail_comparison_and_speed_badge(site, page):
     await expect(page.get_by_text('CPU highest fan speed', exact=True)).to_be_visible()
     await expect(page.get_by_text('900 RPM', exact=True).first).to_be_visible()
     await expect(page.get_by_text('66.5 °C', exact=True)).to_be_visible()
+    await expect(page.get_by_role('heading', name='CPU package temperature (°C)', exact=True)).to_be_visible()
+    await expect(page.get_by_role('img', name='°C chart', exact=True)).to_have_count(2)
     await expect(page.get_by_text('not available on this hardware', exact=True)).to_be_visible()
     await page.goto(f'{site.url}/compare?ids={old},{new}')
     await expect(page.get_by_role('row', name='CPU median package power 35.0 W not available on this hardware')).to_be_visible()

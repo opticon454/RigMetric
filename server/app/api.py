@@ -21,7 +21,7 @@ from .discovery_settings import Push_Discovery
 from .cloud_runs import Validate_CloudQueue
 from .auth import Check_Owner, Created_By_Id, Get_ClientIp, Get_TokenHash, Require_Auth, Require_Role, Write_Audit
 from .events import Dump_Json, Send_Event
-from .telemetry import Get_TelemetrySummary
+from .telemetry import Get_TelemetrySummary, Thin_Telemetry
 from .stats import Get_RunStats
 from .recovery_settings import Get_RecoverySettings, Get_EffectiveRecovery, Test_HostRecovery, LEGACY_CONNECTION_KEYS
 from .testcatalog import CATALOG, STANDINGS_SETS, Test_Plan
@@ -138,11 +138,13 @@ async def Rerun_Job(request: Request, job_id: str, body: dict = Body(default={})
 
 
 @router.get('/runs/{run_id}/telemetry')
-async def Get_Telemetry(request: Request, run_id: str, max_points: int = 600):
+async def Get_Telemetry(request: Request, run_id: str, max_points: int = Query(600, ge=1)):
     async with request.app.state.pool.connection() as conn:
-        rows = await (await conn.execute('SELECT ts, device, metric, value FROM telemetry WHERE run_id = %s ORDER BY ts', (run_id,))).fetchall()
-    step = max(1, len(rows) // max_points)
-    return Json_Response({'points': rows[::step], 'total': len(rows)})
+        rows = await (await conn.execute(
+            'SELECT ts, device, metric, value FROM telemetry WHERE run_id = %s ORDER BY ts, device, metric',
+            (run_id,),
+        )).fetchall()
+    return Json_Response({'points': Thin_Telemetry(rows, max_points), 'total': len(rows)})
 
 
 async def Read_Comparison(conn, run_ids, host=''):

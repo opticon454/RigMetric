@@ -1,5 +1,33 @@
-"""Summarise recorded run telemetry without downsampling."""
+"""Prepare recorded run telemetry for charts and full-data summaries."""
 from collections import defaultdict
+
+
+def Thin_Telemetry(rows, max_points):
+    """Keep each device and metric series when the point budget permits."""
+    if len(rows) <= max_points:
+        return rows
+
+    series = defaultdict(list)
+    for row in rows:
+        series[row['device'], row['metric']].append(row)
+
+    kept = list(series.values())[:max_points]
+    extra_budget = max_points - len(kept)
+    extra_readings = len(rows) - len(kept)
+    points = []
+    seen_extra_readings = allocated = 0
+    for readings in kept:
+        # Reserve one reading per series, then divide the remaining budget proportionally.
+        seen_extra_readings += len(readings) - 1
+        cumulative_budget = seen_extra_readings * extra_budget // extra_readings
+        count = 1 + cumulative_budget - allocated
+        allocated = cumulative_budget
+        if count == 1:
+            points.append(readings[-1])
+        else:
+            points.extend(readings[i * (len(readings) - 1) // (count - 1)] for i in range(count))
+    return sorted(points, key=lambda row: row['ts'])
+
 
 # NVIDIA NVML clock event bits. Idle, application and display clock settings are left out.
 THROTTLE_REASONS = {

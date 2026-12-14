@@ -4,6 +4,27 @@ from tests.helpers import Add_TestRun, Add_TestTelemetry
 from tests.test_api import client  # noqa: F401
 
 
+async def test_run_telemetry_chart_keeps_interleaved_sensor_series(client):
+    pool = client.app.state.pool
+    run = await Add_TestRun(pool)
+    readings = [('gpu0', 'power_w'), ('gpu0', 'temp_c'), ('gpu1', 'temp_c'), ('cpu', 'package_temp_c')]
+    async with pool.connection() as conn:
+        async with conn.cursor() as cur:
+            await cur.executemany(
+                "INSERT INTO telemetry (ts, run_id, device, metric, value) "
+                "VALUES (now() + %s * interval '1 millisecond', %s, %s, %s, %s)",
+                [(tick * len(readings) + index, run, device, metric, tick)
+                 for tick in range(4) for index, (device, metric) in enumerate(readings)],
+            )
+    response = (await client.get(f'/api/runs/{run}/telemetry?max_points=8')).json()
+    points = response['points']
+    assert response['total'] == 16
+    assert len(points) == 8
+    assert [(p['device'], p['metric'], p['value']) for p in points] == [
+        (device, metric, tick) for tick in (0, 3) for device, metric in readings
+    ]
+
+
 async def test_run_telemetry_summary_uses_all_stored_readings_and_selected_gpus(client):
     pool = client.app.state.pool
     run = await Add_TestRun(pool, settings={'gpus': {'indexes': ['1', '2']}})
