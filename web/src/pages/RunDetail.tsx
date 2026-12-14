@@ -78,6 +78,7 @@ export default function RunDetail() {
   const group = (m: string, dev: (d: string) => boolean) => (tel.data?.points ?? []).filter(p => p.metric === m && dev(p.device))
   const toSeries = (name: string, pts: { ts: string; value: number }[]) => ({ name, points: pts.map(p => ({ x: new Date(p.ts).getTime() / 1000, y: p.value })) })
   const devices = [...new Set((tel.data?.points ?? []).filter(p => p.device.startsWith('gpu')).map(p => p.device))].sort()
+  const cpuTemperature = group('package_temp_c', d => d === 'cpu')
   return (
     <section>
       <p><Link to="/runs">Runs</Link> / {run.id.slice(0, 8)}</p>
@@ -168,6 +169,7 @@ export default function RunDetail() {
         <div className="panel"><h2>Telemetry during the run {run.status === 'running' && <span className="live-tag">live</span>}</h2>
           <h3>GPU power (W)</h3><LineChart yLabel="watts" time series={devices.map(d => toSeries(d, group('power_w', x => x === d)))} />
           <h3>GPU temperature (°C)</h3><LineChart yLabel="°C" time series={devices.map(d => toSeries(d, group('temp_c', x => x === d)))} />
+          {cpuTemperature.length > 0 && <><h3>CPU package temperature (°C)</h3><LineChart yLabel="°C" time series={[toSeries('cpu', cpuTemperature)]} /></>}
           {group('package_power_w', d => d === 'cpu').length > 0 && <><h3>CPU package power (W)</h3><LineChart yLabel="watts" time series={[toSeries('cpu', group('package_power_w', d => d === 'cpu'))]} /></>}
         </div>
       )}

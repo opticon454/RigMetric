@@ -1,3 +1,7 @@
+## 20261214-1447
+
+- Keep GPU and CPU temperature readings when thinning run telemetry and chart CPU package temperature when available.
+
 ## 20261210-0750
 
 - Added a "How it works" section to the README: install the agent, how it discovers engines and models, picking a plan, running it and ranking the results
