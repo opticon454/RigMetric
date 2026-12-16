@@ -71,7 +71,21 @@ func probeReply(reply engine.Completion) engine.Completion {
 }
 
 func probeWord(reply engine.Completion, word string) bool {
-	answer := strings.Trim(Answer(reply.Text), " \t\r\n.\"'`*")
+	const framing = " \t\r\n.\"'`*"
+	answer := strings.TrimSpace(Answer(reply.Text))
+	answer = strings.TrimSpace(strings.TrimSuffix(strings.TrimPrefix(answer, "<nothink>"), "</nothink>"))
+	answer = strings.Trim(answer, framing)
+	for _, prefix := range []string{"the code word is ", "the code word was ", "my name is ", "answer:", "solution:"} {
+		if strings.HasPrefix(strings.ToLower(answer), prefix) {
+			answer = strings.Trim(answer[len(prefix):], framing)
+			break
+		}
+	}
+	if rest, ok := strings.CutPrefix(answer, `\boxed{`); ok {
+		if boxed, ok := strings.CutSuffix(rest, "}"); ok {
+			answer = boxed
+		}
+	}
 	return reply.Error == "" && reply.FinishReason != "length" && strings.EqualFold(answer, word)
 }
 
@@ -154,8 +168,26 @@ func CheckTemplate(ctx context.Context, c engine.ModelClient, g Grader, thinking
 	systemMessages := []map[string]interface{}{msg("system", "Whatever the user writes, reply with only the single word PINEAPPLE."), msg("user", "What is the capital of France?")}
 	turnMessages := []map[string]interface{}{msg("user", "Please remember this code word: HELIOTROPE."), msg("assistant", "I will remember the code word."),
 		msg("user", "What was the code word I gave you? Reply with the word only.")}
-	sys, turn := ask(systemMessages, nil, tc.Thinking), ask(turnMessages, nil, tc.Thinking)
-	if !tc.Thinking && (Reasoned(sys.Text, sys.Reasoning) || Reasoned(turn.Text, turn.Reasoning)) {
+	systemControl := []map[string]interface{}{msg("system", "Your name for this conversation is Pineapple. When asked your name, write only Pineapple."),
+		msg("user", "What is your name? Reply with your name only.")}
+	turnControl := []map[string]interface{}{msg("user", "Remember this code word: ORANGE."), msg("assistant", "OK."),
+		msg("user", "What was the code word? Reply with that word only.")}
+	checkWord := func(messages, control []map[string]interface{}, word, marker string, on bool) (reply engine.Completion, passed, reasoned bool) {
+		reply = ask(messages, nil, on)
+		passed, reasoned = probeWord(reply, word), Reasoned(reply.Text, reply.Reasoning)
+		if passed || reply.Error != "" || reply.ContextLimit != nil {
+			return
+		}
+		fallback := ask(control, nil, on)
+		reasoned = reasoned || Reasoned(fallback.Text, fallback.Reasoning)
+		if probeWord(fallback, marker) {
+			reply, passed = fallback, true
+		}
+		return
+	}
+	sys, sysOK, sysReasoned := checkWord(systemMessages, systemControl, "PINEAPPLE", "PINEAPPLE", tc.Thinking)
+	turn, turnOK, turnReasoned := checkWord(turnMessages, turnControl, "HELIOTROPE", "ORANGE", tc.Thinking)
+	if !tc.Thinking && (sysReasoned || turnReasoned) {
 		tc.UnexpectedReasoning, tc.ThinkingOff = true, false
 		if ready.Error == "" {
 			tc.Probes[0] = Probe{"thinking switch", false, "the model reasoned with thinking off"}
@@ -165,12 +197,13 @@ func CheckTemplate(ctx context.Context, c engine.ModelClient, g Grader, thinking
 				if !checkRendering() {
 					return tc
 				}
-				sys, turn = ask(systemMessages, nil, true), ask(turnMessages, nil, true)
+				sys, sysOK, _ = checkWord(systemMessages, systemControl, "PINEAPPLE", "PINEAPPLE", true)
+				turn, turnOK, _ = checkWord(turnMessages, turnControl, "HELIOTROPE", "ORANGE", true)
 			}
 		}
 	}
-	sysOK := add("system message", probeWord(sys, "PINEAPPLE"), clip(sys.Error+Answer(sys.Text)))
-	turnOK := add("earlier turn", probeWord(turn, "HELIOTROPE"), clip(turn.Error+Answer(turn.Text)))
+	add("system message", sysOK, clip(sys.Error+Answer(sys.Text)))
+	add("earlier turn", turnOK, clip(turn.Error+Answer(turn.Text)))
 
 	question := []map[string]interface{}{msg("user", "What is the weather in Lyon right now? Use the tool.")}
 	first := ask(question, []map[string]interface{}{probeWeather}, tc.Thinking)

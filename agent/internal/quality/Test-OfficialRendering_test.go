@@ -103,6 +103,48 @@ func TestTemplateProbeRetriesUnsplitReasoningAndChecksFinalAnswer(t *testing.T) 
 	}
 }
 
+type controlClient struct {
+	engine.ModelClient
+	recall string
+}
+
+func (c controlClient) ModelName() string { return "test" }
+func (c controlClient) Complete(_ context.Context, body map[string]interface{}) engine.Completion {
+	messages := body["messages"].([]map[string]interface{})
+	first := messages[0]["content"].(string)
+	switch {
+	case strings.Contains(first, "READY"):
+		return engine.Completion{Text: "READY"}
+	case strings.Contains(first, "Your name for this conversation"):
+		return engine.Completion{Text: "<nothink>My name is Pineapple."}
+	case messages[0]["role"] == "system":
+		return engine.Completion{Text: "Paris."}
+	case strings.Contains(first, "ORANGE"):
+		return engine.Completion{Text: c.recall}
+	default:
+		return engine.Completion{Text: "HALIE"}
+	}
+}
+
+func TestTemplateProbeControlsCheckTheFinalAnswer(t *testing.T) {
+	for _, test := range []struct {
+		name, recall      string
+		passed, reasoning bool
+	}{
+		{"wrapped answer", `The code word is \boxed{ORANGE}.`, true, false},
+		{"answer after reasoning", "<think>I should recall the word.</think>\nAnswer: ORANGE", true, true},
+		{"word only in reasoning", "<think>The previous word is ORANGE.</think>\nLEMON", false, true},
+		{"more than one answer", "ORANGE or LEMON", false, false},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			result := CheckTemplate(context.Background(), controlClient{recall: test.recall}, nil, false, true)
+			if result.OK != test.passed || result.Thinking != test.reasoning || result.Tools {
+				t.Fatalf("unexpected template check: %+v", result)
+			}
+		})
+	}
+}
+
 type modeSandbox struct {
 	fakeSandbox
 	t    *testing.T
