@@ -1,3 +1,7 @@
+## 20261216-2154
+
+- Confirm system-message and prior-turn handling with alternate prompts when a model misses the original one-word checks. Accept a single final answer in common model formatting and preserve the existing benchmark method IDs.
+
 ## 20261215-0404
 
 - Accept an engine's calendar date during chat-template checks when the rest of the rendered prompt matches exactly.
