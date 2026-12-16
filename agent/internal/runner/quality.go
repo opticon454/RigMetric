@@ -18,7 +18,7 @@ func (r *Runner) grader(ctx context.Context) (quality.Grader, error) {
 	if r.Grader != nil {
 		return r.Grader, nil
 	}
-	if !r.Docker {
+	if r.DockerReady == nil || !r.DockerReady(ctx) {
 		return nil, fmt.Errorf("%w: this set is graded in a sandbox container and this host has no usable Docker", ErrUnsupported)
 	}
 	g := &quality.DockerGrader{}
@@ -40,10 +40,7 @@ func (r *Runner) templateCheck(ctx context.Context, e config.Engine, c engine.Mo
 	if r.checks == nil || r.checksJob != r.jobID {
 		r.checks, r.checksJob = map[string]quality.TemplateCheck{}, r.jobID
 	}
-	var g quality.Grader
-	if r.Grader != nil || r.Docker {
-		g, _ = r.grader(ctx) // without a sandbox the check still runs, comparing message order only
-	}
+	g, _ := r.grader(ctx) // without a sandbox the check still runs, comparing message order only
 	tc := quality.CheckTemplate(ctx, c, g, thinking, allowThinkingFallback)
 	r.checks[key] = tc
 	return tc

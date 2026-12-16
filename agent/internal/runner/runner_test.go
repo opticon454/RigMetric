@@ -3,9 +3,12 @@ package runner
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"os"
+	"path/filepath"
 	"runtime"
 	"strings"
 	"sync"
@@ -13,6 +16,7 @@ import (
 
 	"rigmetric/agent/internal/config"
 	"rigmetric/agent/internal/engine"
+	"rigmetric/agent/internal/inventory"
 )
 
 type fakeUp struct {
@@ -324,5 +328,44 @@ func TestSpeedMultiRunsTargetsConcurrentlyWithCorrectPeers(t *testing.T) {
 		if len(*p) == 0 {
 			t.Errorf("engine received no prompts")
 		}
+	}
+}
+
+func TestGraderRecoversWhenLinuxDockerBecomesReady(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("the fake Docker CLI is a POSIX shell script")
+	}
+	bin := t.TempDir()
+	t.Setenv("PATH", bin)
+	marker := filepath.Join(bin, "server-os")
+	t.Setenv("DOCKER_SERVER_OS_FILE", marker)
+	docker := `#!/bin/sh
+case "$1" in
+	version)
+		read -r server_os < "$DOCKER_SERVER_OS_FILE" || exit 1
+		printf '%s\n' "$server_os" ;;
+	image) [ "$2" = inspect ] ;;
+	*) exit 1 ;;
+esac
+`
+	if err := os.WriteFile(filepath.Join(bin, "docker"), []byte(docker), 0700); err != nil {
+		t.Fatal(err)
+	}
+	r := &Runner{DockerReady: inventory.DockerAvailable}
+	ctx := context.Background()
+	if _, err := r.grader(ctx); !errors.Is(err, ErrUnsupported) {
+		t.Fatalf("Docker daemon unavailable: %v", err)
+	}
+	if err := os.WriteFile(marker, []byte("windows\n"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := r.grader(ctx); !errors.Is(err, ErrUnsupported) {
+		t.Fatalf("Windows Docker daemon: %v", err)
+	}
+	if err := os.WriteFile(marker, []byte("linux\n"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if grader, err := r.grader(ctx); err != nil || grader == nil {
+		t.Fatalf("Docker daemon recovered: %v", err)
 	}
 }
