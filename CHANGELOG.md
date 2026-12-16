@@ -1,3 +1,7 @@
+## 20261216-1844
+
+- Recheck the Linux Docker daemon when the agent needs its grading sandbox, so a temporary startup failure can recover without an agent restart. Refresh the advertised capability while the agent is idle.
+
 ## 20261215-0404
 
 - Accept an engine's calendar date during chat-template checks when the rest of the rendered prompt matches exactly.

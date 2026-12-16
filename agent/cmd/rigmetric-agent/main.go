@@ -276,29 +276,30 @@ func serve(ctx context.Context, cfg *config.Config, cfgPath string, stop context
 		spool = filepath.Join(dir, "rigmetric-agent")
 	}
 	l := link.New(url, cfg.Token, filepath.Join(spool, "outbox.jsonl"))
-	inv := map[string]interface{}{"os": runtime.GOOS, "arch": runtime.GOARCH}
-	if !cfg.Cloud {
-		inv = inventory.Collect(ctx)
-	} else if inventory.DockerAvailable(ctx) {
-		inv["docker"] = true
+	collect := func() map[string]interface{} {
+		if !cfg.Cloud {
+			next := inventory.Collect(ctx)
+			inventory.Catalog(ctx, next, cfg)
+			return next
+		}
+		next := map[string]interface{}{"os": runtime.GOOS, "arch": runtime.GOARCH}
+		if inventory.DockerAvailable(ctx) {
+			next["docker"] = true
+		}
+		return next
 	}
+	inv := collect()
 	var invMu sync.Mutex // the inventory is looked at again when the server supplies engine keys
 	currentInv := func() map[string]interface{} {
 		invMu.Lock()
 		defer invMu.Unlock()
 		return inv
 	}
-	r := &runner.Runner{Cfg: cfg, Up: l, Hardware: currentInv}
-	if d, _ := inv["docker"].(bool); d {
-		r.Docker = true
-	}
+	r := &runner.Runner{Cfg: cfg, Up: l, Hardware: currentInv, DockerReady: inventory.DockerAvailable}
 	x := &executor{run: r, link: l}
 	selfSHA := ""
 	if exe, err := os.Executable(); err == nil {
 		selfSHA, _ = update.SHA256File(exe)
-	}
-	if !cfg.Cloud {
-		inventory.Catalog(ctx, inv, cfg)
 	}
 	hello := func() link.Message {
 		cur := currentInv()
@@ -319,8 +320,7 @@ func serve(ctx context.Context, cfg *config.Config, cfgPath string, stop context
 			return
 		}
 		// Keep a new job from starting halfway through a discovery scan.
-		next := inventory.Collect(ctx)
-		inventory.Catalog(ctx, next, cfg)
+		next := collect()
 		invMu.Lock()
 		inv = next
 		invMu.Unlock()
@@ -329,9 +329,7 @@ func serve(ctx context.Context, cfg *config.Config, cfgPath string, stop context
 		message["type"] = "inventory"
 		l.Reliable(ctx, message)
 	}
-	if !cfg.Cloud {
-		go refreshInventory(ctx, time.Minute, x.ActiveJob, refresh)
-	}
+	go refreshInventory(ctx, time.Minute, x.ActiveJob, refresh)
 	discovery.SetListenerProbing(cfg.Discover.ProbeListeners == nil || *cfg.Discover.ProbeListeners)
 	l.OnDiscovery = func(on bool) { discovery.SetListenerProbing(on) } // applies from the next scan
 	l.OnEngineConfig = func(engines []config.Engine) {

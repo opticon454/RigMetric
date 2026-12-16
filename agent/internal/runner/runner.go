@@ -61,11 +61,11 @@ type Runner struct {
 	clientsMu   sync.Mutex
 	stepClients []*engine.Client
 
-	Cfg      *config.Config
-	Up       Uplink
-	Hardware func() Message // inventory for the run record
-	Docker   bool
-	Grader   quality.Grader // sandbox for code answers; built on first use when Docker is available
+	Cfg         *config.Config
+	Up          Uplink
+	Hardware    func() Message // inventory for the run record
+	DockerReady func(context.Context) bool
+	Grader      quality.Grader // sandbox for code answers; built on first use when Docker is available
 
 	checksMu  sync.Mutex
 	checks    map[string]quality.TemplateCheck // template probes already run in this job, by engine target
