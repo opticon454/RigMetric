@@ -1,6 +1,10 @@
 ## 20261216-2154
 
 - Confirm system-message and prior-turn handling with alternate prompts when a model misses the original one-word checks. Accept a single final answer in common model formatting and preserve the existing benchmark method IDs.
+; /^>>>>>>> origin/main$/d
+## 20261216-1844
+
+- Recheck the Linux Docker daemon when the agent needs its grading sandbox, so a temporary startup failure can recover without an agent restart. Refresh the advertised capability while the agent is idle.
 
 ## 20261215-0404
 
