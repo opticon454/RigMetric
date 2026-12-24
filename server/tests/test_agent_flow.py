@@ -77,6 +77,36 @@ def test_run_samples_telemetry_and_stats(web):
     assert host_row['hardware']['gpus'][0]['name'] == 'RTX A5000' and host_row['hardware']['agent']['capabilities'] == ['endpoint', 'docker']
 
 
+@pytest.mark.parametrize('status', ['interrupted', 'complete'])
+def test_quality_finish_counts_only_answered_questions_when_interrupted(web, status):
+    host = Enrol(web, f'quality-count-{status}')
+    with web.websocket_connect(f"/ws/agent?token={host['token']}") as ws:
+        Hello(ws)
+        ws.send_json({'type': 'run.start', 'ref': 'quality-count', 'run': {'kind': 'quality'}})
+        run_id = ws.receive_json()['run_id']
+        ws.send_json({'type': 'run.samples', 'run_id': run_id, 'samples': [
+            {'seq': 0, 'ok': True}, {'seq': 1, 'ok': False}, {'seq': 2, 'phase': 'warmup'}]})
+        summary = {'total': 10, 'answered': 9, 'metrics': {'overall': {'percent': 11.1}}}
+        ws.send_json({'type': 'run.finish', 'run_id': run_id, 'status': status, 'summary': summary, 'scores': [
+            {'set_name': 'reasoning', 'correct': 1, 'total': 10, 'percent': 11.1, 'extra': {**summary, 'ci95': [0, 30]}}]})
+
+        def finished():
+            detail = web.get(f'/api/runs/{run_id}').json()
+            return detail if detail['run']['status'] == status else None
+
+        detail = Wait_For(finished)
+    result = detail['run']['summary']
+    score, = detail['quality']
+    if status == 'interrupted':
+        assert result['answered'] == 1 and result['total'] == 2 and result['requested_total'] == 10
+        assert score['percent'] is None and score['total'] == 2
+        assert score['extra']['answered'] == 1 and 'ci95' not in score['extra']
+        assert 'metrics' not in result and 'metrics' not in score['extra']
+    else:
+        assert all(result[key] == value for key, value in summary.items())
+        assert score['percent'] == 11.1 and score['total'] == 10
+
+
 def test_live_telemetry_flags_throttling_on_any_run_kind(web, database_url):
     host = Enrol(web, 'flow-throttle')
     with web.websocket_connect(f"/ws/agent?token={host['token']}") as ws:

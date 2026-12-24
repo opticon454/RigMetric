@@ -36,6 +36,8 @@ The default `off` mode requests greedy decoding with seed `20261127`. Thinking `
 
 The score is correct answers divided by answered questions, with a 95% Wilson interval. Failed requests and sandbox infrastructure errors are reported separately. A leading `<think>` block is removed before grading. A non-empty block, a reasoning field or a raw analysis channel counts as reasoning.
 
+An interrupted live run reports the questions attempted and answered, with the requested set size recorded separately when available. The partial run has no percentage score.
+
 Generated tests count an unreadable answer or a reply cut off at the output token limit as wrong. Both counts accompany the score and can overlap. The reply budgets above apply. A run is invalid if more than 2% of requests fail. A generated set with zero answered questions cannot count, and a generated run where every request fails is recorded as failed. A thinking-off run is unsupported above 5% of answered replies containing reasoning. Invalid and unsupported results are excluded from rankings.
 
 Long context and long-context needle report unsupported when the declared context is too small for the prompt and reply budget. A public run can also be unsupported if the engine's tokeniser shows that a prompt cannot fit. RigMetric uses the configured profile's context or the serving limit reported by the engine. It also recognises context rejections from engines without context metadata.

@@ -1,3 +1,8 @@
+## 20261224-1107
+
+- Count only measured answers when a quality run is interrupted, retain the requested question count and suppress partial percentage scores. Correct the counts of previously interrupted live runs from their recorded samples.
+- Preserve the existing scoring method IDs for quality comparisons.
+
 ## 20261216-2154
 
 - Confirm system-message and prior-turn handling with alternate prompts when a model misses the original one-word checks. Accept a single final answer in common model formatting and preserve the existing benchmark method IDs.

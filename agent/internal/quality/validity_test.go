@@ -66,6 +66,26 @@ func TestScoreLeavesFailedRequestsOut(t *testing.T) {
 	}
 }
 
+func TestInterruptedRunCountsOnlyAttemptedQuestions(t *testing.T) {
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	requests := 0
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		requests++
+		if requests == 2 {
+			cancel()
+			return
+		}
+		_, _ = w.Write([]byte(`{"choices":[{"message":{"content":"Answer: 4"},"finish_reason":"stop"}]}`))
+	}))
+	defer srv.Close()
+	qs := []Question{{Index: 0, Reference: "4"}, {Index: 1, Reference: "4"}, {Index: 2, Reference: "4"}}
+	res := Run(ctx, sets["reasoning"], qs, false, &engine.Client{BaseURL: srv.URL, Model: "m"}, nil, nil, 1)
+	if res.Total != 2 || res.Answered() != 1 || res.Errors != 1 {
+		t.Fatalf("interrupted result: %+v, want 2 attempted, 1 answered and 1 error", res)
+	}
+}
+
 func TestMethodIDChangesWithEveryInput(t *testing.T) {
 	base := MethodID("reasoning", "q", "t")
 	if base != MethodID("reasoning", "q", "t") || len(base) != 32 {

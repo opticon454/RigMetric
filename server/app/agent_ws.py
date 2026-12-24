@@ -236,22 +236,37 @@ async def Handle_Message(app, host, message, delivery_id=None):
             run_id = message['run_id']
             reference = await Get_ReferenceHost(conn, host_id, lock=True)
             held = Test_ReferenceHold(reference)
-            for q in message.get('scores', []):
-                await conn.execute('INSERT INTO quality_scores (run_id, set_name, correct, total, percent, extra) VALUES (%s, %s, %s, %s, %s, %s) ON CONFLICT (run_id, set_name) DO UPDATE SET correct = EXCLUDED.correct, total = EXCLUDED.total, percent = EXCLUDED.percent, extra = EXCLUDED.extra',
-                                   (run_id, q['set_name'], q['correct'], q['total'], q['percent'], Jsonb(q.get('extra') or {})))
+            existing = await (await conn.execute('SELECT kind, gpu_mode, status FROM runs WHERE id = %s AND host_id = %s', (run_id, host_id))).fetchone()
+            if existing and existing['status'] == 'stopped by budget':
+                message['status'] = 'stopped by budget'
+            interrupted_quality = existing and existing['kind'] == 'quality' and message.get('status') in ('interrupted', 'cancelled')
             rows = await (await conn.execute('SELECT * FROM samples WHERE run_id = %s', (run_id,))).fetchall()
+            reported = dict(message.get('summary') or {})
+            if interrupted_quality and 'requested_total' not in reported:
+                # Older agents counted unasked questions. Retained samples are the evidence for their progress.
+                measured = [row for row in rows if row['phase'] == 'measured']
+                if 'total' in reported:
+                    reported['requested_total'] = reported['total']
+                reported.update(total=len(measured), answered=sum(row['ok'] for row in measured))
+            if interrupted_quality:
+                reported.pop('metrics', None)
+            for q in message.get('scores', []):
+                extra = dict(q.get('extra') or {})
+                if interrupted_quality:
+                    extra.pop('metrics', None)
+                    extra.pop('ci95', None)
+                    extra.update({key: reported[key] for key in ('total', 'answered', 'requested_total') if key in reported})
+                await conn.execute('INSERT INTO quality_scores (run_id, set_name, correct, total, percent, extra) VALUES (%s, %s, %s, %s, %s, %s) ON CONFLICT (run_id, set_name) DO UPDATE SET correct = EXCLUDED.correct, total = EXCLUDED.total, percent = EXCLUDED.percent, extra = EXCLUDED.extra',
+                                   (run_id, q['set_name'], q['correct'], reported['total'] if interrupted_quality else q['total'],
+                                    None if interrupted_quality else q['percent'], Jsonb(extra)))
             stats = Get_RunStats(rows)
             pick = lambda key: (stats[key] or {}).get('p50')
             medians = {k: v for k, v in {'decode_tokens_per_second': pick('decode_tps'), 'prefill_tokens_per_second': pick('prefill_tps'),
                                          'request_seconds': (pick('latency_ms') / 1000) if pick('latency_ms') is not None else None}.items() if v is not None}
             prompt = pick('prompt_tokens')
-            summary = {'medians': medians, 'stats': stats, **(message.get('summary') or {})}
-            cloud_run = await (await conn.execute('SELECT gpu_mode FROM runs WHERE id = %s AND host_id = %s', (run_id, host_id))).fetchone()
-            if cloud_run and cloud_run['gpu_mode'] == 'cloud':
+            summary = {'medians': medians, 'stats': stats, **reported}
+            if existing and existing['gpu_mode'] == 'cloud':
                 summary['cost'] = await Get_RunCost(conn, run_id)
-            existing = await (await conn.execute('SELECT status FROM runs WHERE id = %s', (run_id,))).fetchone()
-            if existing and existing['status'] == 'stopped by budget':
-                message['status'] = 'stopped by budget'
             await conn.execute("UPDATE runs SET status = %s, finished_at = %s, summary = %s, held = held OR (status <> 'complete' AND %s), prompt_tokens = COALESCE(%s, prompt_tokens) WHERE id = %s",
                                (message.get('status', 'complete'), Get_Time(message.get('ts')), Jsonb(summary, dumps=Dump_Json), held, int(prompt) if prompt is not None else None, run_id))
             await Send_Event(conn, 'run.finished', host_id=host_id, run_id=run_id, payload={'host': host['name'], 'status': message.get('status', 'complete'), 'medians': medians})

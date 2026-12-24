@@ -116,7 +116,7 @@ func Run(ctx context.Context, set Set, qs []Question, thinking bool, c engine.Mo
 		workers = 1
 	}
 	tpl := set.Template(thinking)
-	res := Result{Set: set.Name, Public: set.Public != nil, Total: len(qs), Template: tpl, Thinking: thinking, Metrics: make(map[string]Measure)}
+	res := Result{Set: set.Name, Public: set.Public != nil, Template: tpl, Thinking: thinking, Metrics: make(map[string]Measure)}
 	start := time.Now()
 	var mu sync.Mutex
 	var wg sync.WaitGroup
@@ -221,9 +221,7 @@ func Run(ctx context.Context, set Set, qs []Question, thinking bool, c engine.Mo
 		}(q, rec, Reply{Text: Answer(comp.Text), ToolCalls: comp.ToolCalls})
 	}
 	wg.Wait()
-	if res.ContextLimit != nil || c.Err() != nil || errors.Is(context.Cause(ctx), engine.ErrBudget) {
-		res.Total = asked
-	}
+	res.Total = asked
 	res.Seconds = time.Since(start).Seconds()
 	res.CI95 = Wilson(res.Correct, res.Answered())
 	res.Questions = QuestionsHash(qs)

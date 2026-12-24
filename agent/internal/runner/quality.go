@@ -234,7 +234,7 @@ func (r *Runner) quality(ctx context.Context, jobID string, e config.Engine, nam
 	if name == "bfcl" {
 		delete(extra, "ci95")
 	}
-	if len(res.Metrics) > 0 {
+	if len(res.Metrics) > 0 && status != "interrupted" {
 		metrics := res.MetricScores()
 		summary["metrics"], extra["metrics"] = metrics, metrics
 	}
@@ -242,7 +242,9 @@ func (r *Runner) quality(ctx context.Context, jobID string, e config.Engine, nam
 		summary[k], extra[k] = v, v
 	}
 	finish := Message{"type": "run.finish", "run_id": id, "status": status, "summary": summary}
-	if res.ContextLimit == nil {
+	if status == "interrupted" {
+		summary["requested_total"] = len(qs)
+	} else if res.ContextLimit == nil {
 		finish["scores"] = []Message{{"set_name": name, "correct": res.Correct, "total": res.Total, "percent": res.Percent(), "extra": extra}}
 	}
 	r.Up.Reliable(ctx, finish)
