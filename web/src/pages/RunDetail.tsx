@@ -75,6 +75,7 @@ export default function RunDetail() {
   const osRelease = Format_OSRelease(hw.os_release) || host?.os
   const measured = samples.filter(s => s.phase === 'measured' && s.ok)
   const failed = samples.filter(s => s.phase === 'measured' && !s.ok)
+  const interruptedQuality = run.kind === 'quality' && run.source === 'live' && ['interrupted', 'cancelled'].includes(run.status)
   const group = (m: string, dev: (d: string) => boolean) => (tel.data?.points ?? []).filter(p => p.metric === m && dev(p.device))
   const toSeries = (name: string, pts: { ts: string; value: number }[]) => ({ name, points: pts.map(p => ({ x: new Date(p.ts).getTime() / 1000, y: p.value })) })
   const devices = [...new Set((tel.data?.points ?? []).filter(p => p.device.startsWith('gpu')).map(p => p.device))].sort()
@@ -107,6 +108,7 @@ export default function RunDetail() {
         <dt>Started</dt><dd>{when(run.started_at)}</dd><dt>Finished</dt><dd>{when(run.finished_at)}</dd>        <dt>Tags</dt><dd><TagChips tags={run.tags} /></dd>
       </dl>
       {run.summary?.error && <p className="error">Error: {String(run.summary.error)}</p>}
+      {interruptedQuality && <p>Answered {run.summary?.answered ?? measured.length}{run.summary?.requested_total != null && ` of ${run.summary.requested_total}`} questions.</p>}
       {run.kind === 'quality' && templateCheck && <div className="panel">
         <h2>Template check</h2>
         <dl className="facts">

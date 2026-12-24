@@ -76,7 +76,7 @@ export type RunComparison = { note?: string } & (
 )
 
 export interface ReplyCounts { truncated?: number | null; unreadable?: number | null }
-export interface QualityScore { set_name: string; correct: number; total: number; percent: number; extra?: ReplyCounts | null }
+export interface QualityScore { set_name: string; correct: number; total: number; percent: number | null; extra?: ReplyCounts | null }
 export interface Standings {
   machines: Pick<QualityHost, 'id' | 'name'>[]
   set: string; thinking: Thinking; method_id: string | null; other_versions: number; note?: string; public_set_label?: string; set_title?: string
