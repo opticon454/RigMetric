@@ -103,7 +103,7 @@ func Get_ArchivedMarks(ctx context.Context, set Set, qs []Question, archive []Ar
 		out.Changes = nil
 	} else if len(out.Changes) != 0 {
 		out.Outcome = "rescored"
-		out.Method = ThinkingMarkerMethod(method, len(out.Skipped) != 0)
+		out.Method = ThinkingMarkerMethod(method, out.Clipped...)
 	} else if len(out.Skipped) != 0 {
 		out.Outcome = "clipped_marker_answers"
 	}

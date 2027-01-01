@@ -228,7 +228,7 @@ func (r *Runner) quality(ctx context.Context, jobID string, e config.Engine, nam
 	}
 	method := quality.MethodID(name, res.Questions, quality.TemplateHash(tpl), revision...)
 	if res.ThinkingMarkers {
-		method = quality.ThinkingMarkerMethod(method, false)
+		method = quality.ThinkingMarkerMethod(method)
 	}
 	counts := Message{"correct": res.Correct, "total": res.Total, "answered": res.Answered(), "errors": res.Errors, "truncated": res.Truncated,
 		"reasoning": res.Reasoning, "unreadable": res.Unreadable, "seconds": res.Seconds, "method_id": method, "thinking": settings["thinking"], "public": res.Public}

@@ -82,13 +82,16 @@ func legacyReasoned(content, reasoning string) bool {
 }
 
 // ThinkingMarkerMethod keeps unchanged runs on their existing test version.
-func ThinkingMarkerMethod(method string, partial bool) string {
-	revision := "thinking-markers-v1"
-	if partial {
-		revision += "-partial"
+func ThinkingMarkerMethod(method string, clipped ...int) string {
+	h := sha256.New()
+	fmt.Fprint(h, "thinking-markers-v1\x00", method)
+	if len(clipped) != 0 {
+		fmt.Fprint(h, "\x00partial")
+		for _, seq := range clipped {
+			fmt.Fprintf(h, "\x00%d", seq)
+		}
 	}
-	sum := sha256.Sum256([]byte(revision + "\x00" + method))
-	return hex.EncodeToString(sum[:16])
+	return hex.EncodeToString(h.Sum(nil)[:16])
 }
 
 // Verdict decides whether a finished run counts. Unsupported (the engine did not switch thinking off) comes first, because it explains the

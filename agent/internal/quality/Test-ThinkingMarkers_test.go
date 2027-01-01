@@ -54,11 +54,11 @@ func TestArchiveSkipsClippedMarkerReplies(t *testing.T) {
 	}
 	q := Question{Reference: "7086106", Meta: map[string]interface{}{"number": true}}
 	report := Get_ArchivedMarks(context.Background(), sets["needle"], []Question{q, q}, archive, "previous", nil)
-	if report.Outcome != "rescored" || report.Method != ThinkingMarkerMethod("previous", true) ||
+	if report.Outcome != "rescored" || report.Method != ThinkingMarkerMethod("previous", 1) ||
 		len(report.Skipped) != 1 || report.Skipped[0] != 1 || len(report.Changes) != 1 || !report.Changes[0].Correct {
 		t.Fatalf("unexpected replay: %+v", report)
 	}
-	if report.Method == ThinkingMarkerMethod("previous", false) || report.Method == "previous" {
+	if report.Method == ThinkingMarkerMethod("previous") || report.Method == "previous" || report.Method == ThinkingMarkerMethod("previous", 0) {
 		t.Fatal("a partial replay needs its own method")
 	}
 }
