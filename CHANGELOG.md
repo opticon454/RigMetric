@@ -1,3 +1,8 @@
+## 20270102-0535
+
+- Rank on the test version most setups share, so a few longer finalist runs no longer leave the other setups unranked.
+- Compare setups on their shared tests and keep setups with extra tests in the ranking.
+
 ## 20270102-0500
 
 - Preserve live request statistics and interrupted answer counts while withholding incomplete scores.

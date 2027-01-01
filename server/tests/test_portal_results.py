@@ -62,22 +62,22 @@ async def test_quality_match_order_and_size_and_request_limit(client):
                                (size, score * size // 100, run_id))
         return str(run_id)
 
-    large = await Add_Quality('exact', 80, size=500)
-    await Add_Quality('exact', 10)
+    await Add_Quality('exact', 80, size=500)
+    small = await Add_Quality('exact', 10)
     context = await Add_Quality('other-context', 70, context=16384)
-    await Add_Quality('other-context', 90, gpu='RTX 3090')
+    farther = await Add_Quality('other-context', 90, gpu='RTX 3090')
     card = await Add_Quality('other-card', 92, gpu='RTX 3090', size=500)
     await Add_Quality('failed-requests', 95, errors=3)
     result = (await client.get('/api/dashboards/tradeoff', params={'host': host, 'sets': 'reasoning', 'min_sets': 1})).json()
     exact, = result['points']
-    assert exact['quality'] == 80 and exact['related_quality']['sources'][0]['run_id'] == large
+    assert exact['quality'] == 10 and exact['related_quality']['sources'][0]['run_id'] == small
     related = {p['family']: p['related_quality'] for p in result['unscored']}
     assert related['other-context']['differences'] == ['context']
     assert related['other-context']['sources'][0]['run_id'] == context
     assert related['other-card']['reason'] == 'other_gpu' and related['other-card']['sources'][0]['run_id'] == card
     assert related['failed-requests']['reason'] == 'ineligible'
     standings = (await client.get('/api/standings', params={'host': host, 'set': 'reasoning'})).json()
-    assert {(r['id'], r['total']) for r in standings['rows']} == {(large, 500), (card, 500)}
+    assert {(r['id'], r['total']) for r in standings['rows']} == {(run, 100) for run in (small, context, farther)}
 
 
 @pytest.mark.parametrize('status', ['interrupted', 'invalid', 'failed', 'unsupported'])

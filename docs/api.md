@@ -67,7 +67,7 @@ The `overall` leader is ranked by a balanced score (`score`: quality times speed
 
 `GET /dashboards/tradeoff` accepts `host`, `gpu_mode`, `engine`, `bucket`, `since_days`, `sets`, `min_sets`, `max_prompt_tokens` and `thinking`. Each host result includes `points`, `unscored`, `frontier`, `cards`, `thinking`, `methods` by set and `other_versions`. Each point uses that machine’s quality and speed.
 
-Each point shows the median speed for one setup and speed protocol. `members[].speed_runs` lists its recorded runs. `related_quality` contains the source test results and the differences from the speed setup, or a reason the speed setup has no score. The most closely matched setup takes precedence. Rankings use direct scores on the same test versions.
+Each point shows the median speed for one setup and speed protocol. `members[].speed_runs` lists its recorded runs. `related_quality` contains the source test results and the differences from the speed setup, or a reason the speed setup has no score. The most closely matched setup takes precedence. Rankings use direct scores on the test version and question count with the most results, averaged over the tests most setups share. Extra tests do not change a ranked score.
 
 Other dashboard endpoints include `/dashboards/context-scaling?family=`, `/dashboards/hardware?family=`, `/dashboards/recommendations` and `/dashboards/stability?days=`.
 

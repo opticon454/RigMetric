@@ -1,6 +1,6 @@
 """Dashboard calculations. Each returns plain data, so the same numbers feed the charts, the table view, exports and MCP."""
 import statistics
-from collections import Counter, defaultdict
+from collections import defaultdict
 from uuid import UUID
 
 from fastapi import HTTPException
@@ -120,7 +120,7 @@ async def Get_CurrentMethods(conn, host_id, sets, thinking='off', *, include_siz
             FROM runs r JOIN quality_scores q ON q.run_id = r.id
             WHERE r.host_id = %s AND {COUNTED_QUALITY_SQL} AND q.set_name = ANY(%s)
               AND coalesce(r.summary->>'thinking', 'off') = %s AND q.percent IS NOT NULL
-            GROUP BY 1, 2, 3 ORDER BY 1, (q.total = 500) DESC, n DESC, newest DESC, method, q.total DESC""",
+            GROUP BY 1, 2, 3 ORDER BY 1, n DESC, newest DESC, method, q.total DESC""",
         (host_id, sets, thinking))).fetchall()
     methods, others = {}, 0
     for row in rows:
@@ -180,13 +180,17 @@ def Get_QualityMatches(rows, speed, sets, methods, thinking, min_sets):
         else:
             groups[Get_SetupKey(row)].append(row)
 
+    def Is_Current(row):
+        return (row['method_id'], row['question_count']) == methods.get(row['set_name'])
+
     def Get_Choices(candidates):
+        # The shared test version comes first: a few longer finalist runs must not leave every other setup unranked.
         per_set = {}
         for row in candidates:
-            name = row['set_name']
-            if name not in per_set or (row['question_count'] == 500 and per_set[name]['question_count'] != 500):
-                per_set[name] = row
-        return list(per_set.values())
+            name, rank = row['set_name'], (Is_Current(row), row['question_count'] == 500)
+            if name not in per_set or rank > per_set[name][0]:
+                per_set[name] = rank, row
+        return [row for _, row in per_set.values()]
 
     def Get_Relation(key):
         return 0 if key == speed_key else 1 if key[1] == speed_key[1] else 2
@@ -194,12 +198,11 @@ def Get_QualityMatches(rows, speed, sets, methods, thinking, min_sets):
     if groups:
         choices = [(key, Get_Choices(candidates)) for key, candidates in groups.items()]
         key, sources = min(choices, key=lambda item: (
-            Get_Relation(item[0]), -len(item[1]), -sum(r['question_count'] == 500 for r in item[1]),
-            -sum((r['method_id'], r['question_count']) == methods.get(r['set_name']) for r in item[1]),
+            Get_Relation(item[0]), -len(item[1]), -sum(map(Is_Current, item[1])),
+            -sum(r['question_count'] == 500 for r in item[1]),
         ))
         relation = Get_Relation(key)
-        rankable = relation == 0 and len(sources) >= min_sets and all(
-            (r['method_id'], r['question_count']) == methods.get(r['set_name']) for r in sources)
+        rankable = relation == 0 and len(sources) >= min_sets and all(map(Is_Current, sources))
         reason = ('direct' if rankable else 'other_version' if len(sources) >= min_sets else 'insufficient_sets') if relation == 0 else (
             'other_setup' if relation == 1 else 'other_gpu')
         differences = Get_SetupDifferences(sources[0], speed)
@@ -326,12 +329,22 @@ def Is_Shared(run):
 
 
 def Get_RankingPoints(points):
+    """Setups scored on the same tests. Extra tests are left out of the score, so a more thoroughly tested setup stays in the ranking."""
     eligible = [p for p in points if p.get('rankable', True)]
-    baskets = Counter(tuple(sorted(p.get('quality_basket', ()))) for p in eligible)
-    if not baskets:
+    if not eligible:
         return []
-    basket = max(baskets, key=lambda key: (baskets[key], len(key), key))
-    return [p for p in eligible if tuple(sorted(p.get('quality_basket', ()))) == basket]
+
+    def Get_Covered(basket):
+        return [p for p in eligible if basket <= p.get('quality_scores', {}).keys()]
+
+    baskets = {frozenset(p.get('quality_scores', ())) for p in eligible}
+    basket = max(baskets, key=lambda sets: (len(Get_Covered(sets)) * len(sets), len(sets), sorted(sets)))
+    ranked = Get_Covered(basket)
+    if basket:
+        for point in ranked:
+            point.update(quality=statistics.mean(point['quality_scores'][name] for name in basket), quality_sets=len(basket))
+            point['members'][0]['quality'] = point['quality']
+    return ranked
 
 
 async def Get_HostTradeoff(conn, host_id, params, *, include_related=True):
@@ -367,7 +380,7 @@ async def Get_HostTradeoff(conn, host_id, params, *, include_related=True):
         matched = Get_QualityMatches(evidence[key[2]], runs[0], sets, methods, thinking, min_sets)
         if matched['reason'] == 'direct':
             point.update(quality=matched['score'], quality_runs=matched['runs'], quality_sets=matched['sets'],
-                         quality_basket=sorted(r['set_name'] for r in matched['sources']))
+                         quality_scores={r['set_name']: r['percent'] for r in matched['sources']})
             point['members'][0].update(quality=matched['score'], quality_engines=[runs[0]['engine']])
             points.append(point)
         else:
