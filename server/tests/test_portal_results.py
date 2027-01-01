@@ -4,6 +4,7 @@ import io
 import pytest
 from psycopg.types.json import Jsonb
 
+from app.ai_chat import get_run
 from tests.helpers import Add_TestRun
 from tests.test_api import client
 
@@ -90,6 +91,9 @@ async def test_non_results_keep_metadata_without_score_or_speed(client, status):
     assert all(value is None for value in detail['stats'].values())
     assert 'medians' not in detail['run']['summary']
     assert detail['run']['test'] == 'quality.reasoning'
+    ai_detail = await get_run(str(run), client.app.state)
+    assert ai_detail['quality'] == detail['quality']
+    assert ai_detail['stats'] == detail['stats']
     rows = (await client.get('/api/runs', params={'family': f'bad-{status}'})).json()
     assert rows['runs'][0]['score'] is None
     export = await client.get('/api/export/runs.csv', params={'family': f'bad-{status}'})

@@ -30,6 +30,13 @@ def Has_Result(run):
     return run['status'] == 'complete' and ((run.get('summary') or {}).get('validity') or {}).get('status', 'complete') == 'complete'
 
 
+def Hide_UnfinishedMetrics(run):
+    if not Has_Result(run):
+        summary = run.get('summary') or {}
+        for field in ('medians', 'stats', 'correct', 'percent', 'score', 'output_token_throughput', 'request_throughput', 'metrics', 'ci95'):
+            summary.pop(field, None)
+
+
 def Set_ResultFields(run, scores, sample_counts):
     summary = run.get('summary') or {}
     settings = run.get('settings') or {}
@@ -37,8 +44,7 @@ def Set_ResultFields(run, scores, sample_counts):
                method_id=summary.get('method_id'), thinking=summary.get('thinking') or settings.get('thinking'),
                sample_count=sample_counts['sample_count'], successful_samples=sample_counts['successful_samples'])
     if not Has_Result(run):
-        for field in ('medians', 'stats', 'correct', 'percent', 'score', 'output_token_throughput', 'request_throughput', 'metrics', 'ci95'):
-            summary.pop(field, None)
+        Hide_UnfinishedMetrics(run)
         scores = [{**score, 'percent': None, 'extra': {
             key: value for key, value in (score['extra'] or {}).items()
             if key not in ('ci95', 'metrics', 'percent', 'score')

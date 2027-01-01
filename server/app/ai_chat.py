@@ -9,8 +9,6 @@ from psycopg.types.json import Jsonb
 from . import dashboards, queries
 from .ai_settings import Get_AiSettings, MODE_RANK, Mode_Rank
 from .auth import Require_Auth, Write_Audit, current_principal
-from .telemetry import Get_TelemetrySummary
-from .stats import Get_RunStats
 
 router = APIRouter(prefix='/api', dependencies=[Depends(Require_Auth)])
 
@@ -39,16 +37,15 @@ async def list_runs(kind: str = '', engine: str = '', family: str = '', quantisa
 
 
 async def get_run(run_id: str, app_state=None):
+    from .api import Read_RunDetail
+
     async with app_state.pool.connection() as conn:
-        run = await (await conn.execute('SELECT * FROM runs WHERE id = %s', (run_id,))).fetchone()
-        if run is None:
-            return {'error': 'run not found'}
-        run.pop('raw', None)
-        run['telemetry_summary'] = await Get_TelemetrySummary(conn, run_id)
-        samples = await (await conn.execute('SELECT * FROM samples WHERE run_id = %s', (run_id,))).fetchall()
-        scores = await (await conn.execute('SELECT set_name, correct, total, percent, extra FROM quality_scores WHERE run_id = %s', (run_id,))).fetchall()
-        outages = await (await conn.execute('SELECT started_at, ended_at, cycles FROM outages WHERE run_id = %s', (run_id,))).fetchall()
-    return {'run': run, 'stats': Get_RunStats(samples), 'quality': scores, 'outages': outages, 'sample_count': len(samples)}
+        try:
+            detail = await Read_RunDetail(conn, run_id)
+        except HTTPException as exc:
+            return {'error': exc.detail}
+    detail.pop('samples')
+    return {**detail, 'sample_count': detail['run']['sample_count']}
 
 
 async def compare_runs(run_ids: list[str], host: str = '', app_state=None):

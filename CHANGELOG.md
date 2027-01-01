@@ -2,6 +2,7 @@
 
 - Preserve live request statistics and interrupted answer counts while withholding incomplete scores.
 - Resolve GPU selections from recorded card indices and keep shared speed tests separate.
+- Use the same result visibility rules in the assistant and cloud cost view.
 
 ## 20270102-0447
 

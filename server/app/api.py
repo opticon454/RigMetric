@@ -391,7 +391,7 @@ def Rank_Recommendations(data):
 
 @router.get('/dashboards/recommendations')
 async def Get_Recommendations(request: Request, include_shared: bool = False, gpu_mode: str = '', ram: str = '', user: str = '', quantisation: str = '', thinking: str = 'off', host: str = '', hosts: str = '', model_family: str = ''):
-    """Task recommendations and leaders for one host, grouped by host, or pooled over `hosts` ('all' or a comma list)."""
+    """Task recommendations and leaders, ranked separately for each selected host."""
     async with request.app.state.pool.connection() as conn:
         return Json_Response(await Read_Recommendations(conn, host, include_shared, gpu_mode, ram, user, quantisation, thinking, hosts, model_family))
 
@@ -994,7 +994,15 @@ async def Cancel_AiAction(request: Request, action_id: str):
 async def Get_CloudCosts(request: Request):
     where, values = queries.Build_RunFilter(dict(request.query_params))
     async with request.app.state.pool.connection() as conn:
-        rows = await (await conn.execute(f"SELECT id, family, model, gpu_mode, summary, status, CASE WHEN status = 'complete' AND coalesce(summary#>>'{{validity,status}}', 'complete') = 'complete'              THEN (SELECT CASE WHEN count(*) = 1 THEN max(percent) END FROM quality_scores q WHERE q.run_id = runs.id) END AS quality FROM runs WHERE {where} AND gpu_mode = 'cloud' ORDER BY started_at DESC NULLS LAST LIMIT 200", values)).fetchall()
+        rows = await (await conn.execute(
+            f"""SELECT id, family, model, gpu_mode, summary, status,
+                CASE WHEN status = 'complete' AND coalesce(summary#>>'{{validity,status}}', 'complete') = 'complete'
+                  THEN (SELECT CASE WHEN count(*) = 1 THEN max(percent) END FROM quality_scores q WHERE q.run_id = runs.id)
+                END AS quality
+                FROM runs WHERE {where} AND gpu_mode = 'cloud' ORDER BY started_at DESC NULLS LAST LIMIT 200""",
+            values)).fetchall()
+    for run in rows:
+        queries.Hide_UnfinishedMetrics(run)
     return Json_Response(rows)
 
 
