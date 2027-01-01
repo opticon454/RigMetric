@@ -33,6 +33,8 @@ export default function RunDetail() {
   const [rerunBusy, setRerunBusy] = useState(false)
   const [rerunMessage, setRerunMessage] = useState('')
   const canRun = useCan('operator')
+  const canAnnotate = useCan('admin')
+  const [annotationError, setAnnotationError] = useState('')
   const same = useMemo(() => (e: { run_id: string | null }) => e.run_id === id, [id])
   useLiveRefresh(['run.progress', 'run.finished', 'cloud.usage'], () => { void reload(); void tel.reload() }, same)
   useLiveRefresh(['job.started', 'job.finished'], () => { void reload() })
@@ -44,6 +46,7 @@ export default function RunDetail() {
   if (error) return <p className="error" role="alert">{error}</p>
   if (!data) return <p>Loading.</p>
   const { run, stats, samples, quality, host, outages, related_quality: relatedQuality = [] } = data
+  const hasResult = run.status === 'complete' && (run.summary?.validity?.status ?? 'complete') === 'complete'
   const telemetryRows = Get_TelemetryRows(run)
   const validity = run.summary?.validity
   const templateCheck = run.settings?.template_check
@@ -86,6 +89,27 @@ export default function RunDetail() {
     <section>
       <p><Link to="/runs">Runs</Link> / {run.id.slice(0, 8)}</p>
       <h1>{run.family || run.model || 'Unnamed model'} {run.quantisation} <span className={`status ${run.status}`}>{run.status}</span>{run.telemetry_summary?.throttled && <> <span className="status throttled">throttled</span></>}</h1>
+      {run.exclusion_reason && <p><strong>Excluded from comparisons.</strong> {run.exclusion_reason}</p>}
+      {run.note && <p><strong>Note.</strong> {run.note}</p>}
+      {canAnnotate && <details>
+        <summary>Edit exclusion and note</summary>
+        <form className="filters" key={run.id + (run.exclusion_reason ?? '') + (run.note ?? '')} onSubmit={async e => {
+          e.preventDefault()
+          const fields = new FormData(e.currentTarget)
+          setAnnotationError('')
+          try {
+            await api('/api/runs/annotations', { method: 'PATCH', json: [{
+              id: run.id, exclusion_reason: fields.get('exclusion_reason') || null, note: fields.get('note') || null,
+            }] })
+            await reload()
+          } catch (error) { setAnnotationError(String(error)) }
+        }}>
+          <label>Exclusion reason<input name="exclusion_reason" defaultValue={run.exclusion_reason ?? ''} maxLength={2000} /></label>
+          <label>Note<input name="note" defaultValue={run.note ?? ''} maxLength={2000} /></label>
+          <button type="submit">Save</button>
+        </form>
+        {annotationError && <p className="error" role="alert">{annotationError}</p>}
+      </details>}
       {run.status !== 'complete' && validity && <div className="notice-box" role="status">
         <strong>Validity: {validity.status}</strong>
         {!!validity.reasons?.length && <ul>{validity.reasons.map((reason, index) => <li key={index}>{reason}</li>)}</ul>}
@@ -130,7 +154,7 @@ export default function RunDetail() {
 
       {run.kind === 'speed' && <section className="panel">
         <h2>Quality tests for this model</h2>
-        {relatedQuality.length === 0 ? <p>No eligible quality tests for this model and quantisation on this machine.</p> :
+        {relatedQuality.length === 0 ? <p>No displayable score for this model and quantisation on this machine.</p> :
           <div className="scroll"><table>
             <thead><tr><th>Quality run</th><th>Engine</th><th>GPU setup</th><th>Thinking</th><th>Test version</th><th>Differences</th><th>Finished</th></tr></thead>
             <tbody>{relatedQuality.map(source => <tr key={`${source.run_id}/${source.set_name}`}>
@@ -142,7 +166,7 @@ export default function RunDetail() {
           </table></div>}
       </section>}
 
-      {measured.length > 0 && (
+      {hasResult && measured.length > 0 && (
         <div className="panel">
           <h2>Statistics over {measured.length} requests{failed.length ? ` (${failed.length} failed, not included)` : ''}</h2>
           <div className="scroll"><table className="stats">

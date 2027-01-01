@@ -30,12 +30,12 @@ function SetStandings({ set, title, thinking, hosts }: { set: string; title: str
         {standings.note && <p className="muted">{standings.note}</p>}
         {standings.rows.length > 0 ? <div className="scroll"><table className="stack">
           <thead><tr>{COLUMNS.map(column => <th key={column} scope="col">{column}</th>)}</tr></thead>
-          <tbody>{standings.rows.map((row, index) => {
+          <tbody>{standings.rows.map(row => {
             const comparison = row.versus_best
             return <tr key={row.id}>
-              <td data-label="Rank">{index + 1}</td>
+              <td data-label="Rank">{row.rank}</td>
               <td data-label="Model"><Link to={`/runs/${row.id}`}>{label(row.family || 'Unnamed model', row.quantisation)}</Link></td>
-              <td data-label="Engine">{row.engine || 'n/a'}</td>
+              <td data-label="Engine">{row.engine || 'n/a'}{row.engine_version && <div className="muted">{row.engine_version}</div>}{row.context != null && <div className="muted">Context {num(row.context, 0)}</div>}</td>
               <td data-label="Host">{row.host_name || 'n/a'}</td>
               <td data-label="GPUs">{row.gpu_mode || 'n/a'}</td>
               <td data-label="Score (%)">{Format_QualityScore(row.percent, row)}

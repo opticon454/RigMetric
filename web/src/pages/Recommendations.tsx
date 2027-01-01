@@ -1,4 +1,4 @@
-import { useQualityHostOptions } from '../components/Select-QualityHost'
+import { Select_QualityHost, useQualityHostOptions } from '../components/Select-QualityHost'
 import MultiSelect, { split } from '../components/MultiSelect'
 import { useCallback, useEffect, useMemo, useRef } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
@@ -75,11 +75,11 @@ export default function Recommendations() {
   const user = searchParams.get('user') ?? ''
   const setUser = (v: string) => { const next = new URLSearchParams(searchParams); if (v) next.set('user', v); else next.delete('user'); setSearchParams(next, { replace: true }) }
   const setRam = (v: string[]) => { const next = new URLSearchParams(searchParams); if (v.length) next.set('ram', v.join(',')); else next.delete('ram'); setSearchParams(next) }
-  const { hosts, error: hostError, reload: reloadHosts } = useQualityHostOptions()
-  const picked = split(searchParams.get('host')).map(v => hosts?.find(h => h.id === v || h.name === v)?.name ?? v)   // none ticked is all machines
-  const selection = picked.join(',') || 'all'
-  const ready = !!hosts?.length
-  const isSelected = (m?: { name: string }[]) => !!m && (!picked.length || (m.length === picked.length && m.every(h => picked.includes(h.name))))
+  const { hosts, machine, error: hostError, reload: reloadHosts } = useQualityHostOptions(split(searchParams.get('host'))[0] ?? '')
+  const picked = machine ? [machine.name] : []
+  const selection = machine?.id ?? ''
+  const ready = !!machine
+  const isSelected = (m?: { id: string }[]) => m?.length === 1 && m[0].id === selection
   useLiveRefresh(['run.finished'], () => { void reloadHosts() })
   const pickModel = searchParams.get('family') ?? '', pickQuant = searchParams.get('quantisation') ?? ''
   const pickType = searchParams.get('model_family') ?? ''
@@ -116,7 +116,7 @@ export default function Recommendations() {
           <MultiSelect label="GPUs" options={gpuOptions} value={gpus} onChange={setGpus} />
           {((data?.ram_options.length ?? 0) > 1 || ram) && <MultiSelect label="RAM" options={data?.ram_options ?? []} value={split(ram)} onChange={setRam} />}
           <label className="user-filter">User<input type="search" value={user} onChange={e => setUser(e.target.value)} placeholder="who ran the tests" /></label>
-        <MultiSelect label="Machine" all="All Machines" options={(hosts ?? []).map(h => h.name)} value={picked} onChange={v => setParam('host', v)} />
+        <Select_QualityHost hosts={hosts} machine={machine} onChange={id => setParam('host', [id])} />
         <MultiSelect label="Family" options={(options?.model_family ?? []).filter(v => !/ [\d.]+$/.test(v))} value={split(pickType)} onChange={v => setParam('model_family', v)} />
         <MultiSelect label="Model" options={options?.family ?? []} value={split(pickModel)} onChange={v => setParam('family', v)} />
         <MultiSelect label="Quantisation" options={options?.quantisation ?? []} value={split(pickQuant)} onChange={v => setParam('quantisation', v)} />

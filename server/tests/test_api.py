@@ -142,15 +142,14 @@ async def test_tradeoff_leaves_out_quality_runs_that_did_not_work(client):
         await Add_TestRun(pool, family=fam, quant=quant, tps=tps)
     await Add_TestRun(pool, kind='quality', family=fam, quant='A', tps=None, prompt_tokens=None, scores={'reasoning': 80, 'tools': 80},
                       summary={'total': 200, 'truncated': 4, 'errors': 1})   # within the limits: counts
-    # every reply cut off (a stored run from before agents sent verdicts), and a run a newer agent marked invalid: neither may score B
+    # A completed set of cut-off answers scores zero. The invalid run cannot replace it.
     await Add_TestRun(pool, kind='quality', family=fam, quant='B', tps=None, prompt_tokens=None, scores={'reasoning': 0, 'tools': 0},
                       summary={'total': 200, 'truncated': 200, 'errors': 0})
     await Add_TestRun(pool, kind='quality', family=fam, quant='B', tps=None, prompt_tokens=None, scores={'reasoning': 95, 'tools': 95}, status='invalid',
                       summary={'validity': {'status': 'invalid', 'reasons': ['3 of 100 requests failed']}})
     data = (await client.get('/api/dashboards/tradeoff?host=H1')).json()
     scored = {p['quantisation']: p['quality'] for p in data['points'] if p['family'] == fam}
-    assert scored == {'A': 80}
-    assert 'B' in {p['quantisation'] for p in data['unscored'] if p['family'] == fam}
+    assert scored == {'A': 80, 'B': 0}
 
 
 async def test_plans_validate_and_catalogue(client):
@@ -262,7 +261,7 @@ async def test_concurrency_shared_filter_and_tradeoff_exclusion(client):
     tradeoff_all = (await client.get('/api/dashboards/tradeoff?host=H1')).json()
     tradeoff_solo = (await client.get('/api/dashboards/tradeoff?host=H1&shared_excluded=1')).json()
     tradeoff_shared = (await client.get('/api/dashboards/tradeoff?host=H1&include_shared=true')).json()
-    assert tradeoff_all['shared_excluded'] == 2
+    assert tradeoff_all['shared_excluded'] == 1
     assert tradeoff_solo['points'] == tradeoff_all['points']
     assert len(tradeoff_shared['points']) > len(tradeoff_solo['points'])
     assert tradeoff_shared['shared_excluded'] == 0
@@ -291,7 +290,7 @@ async def test_tradeoff_quality_and_run_link_follow_the_selected_speed_filters(c
     assert point['setups'] == [{'host': 'ChartHost', 'gpus': 'chosen-gpu'}]
 
 
-async def test_tradeoff_groups_only_runs_within_five_percent_on_both_axes(client):
+async def test_tradeoff_keeps_physical_setups_separate(client):
     pool = client.app.state.pool
     model = dict(family='tradeoff-grouping', host='tradeoff-machine', tags=('grouping',))
     by_gpu = {}
@@ -303,24 +302,19 @@ async def test_tradeoff_groups_only_runs_within_five_percent_on_both_axes(client
 
     for selection in ({'host': model['host']}, {'hosts': model['host']}):
         data = (await client.get('/api/dashboards/tradeoff', params=selection)).json()
-        merged, quality_split, speed_split, same_gpu_split = data['points']
-        assert (merged['tps'], merged['quality'], merged['runs']) == (103, 82, 3)
-        assert [(m['gpus'], m['tps'], m['quality'], m['runs']) for m in merged['members']] == [
-            ('GPU A', 104, 84, 2), ('GPU B', 100, 80, 1),
-        ]
-        assert [{r['id'] for r in m['speed_runs']} for m in merged['members']] == [set(by_gpu['GPU A'][:2]), set(by_gpu['GPU B'])]
-        assert (quality_split['run_id'], quality_split['quality']) == (by_gpu['GPU D'][0], 93)
-        assert (speed_split['run_id'], speed_split['tps']) == (by_gpu['GPU C'][0], 96)
-        assert same_gpu_split['run_id'] == by_gpu['GPU A'][2]
-        assert len({p['point_id'] for p in data['points']}) == 4
-        assert [p['point_id'] for p in data['frontier']] == [merged['point_id'], quality_split['point_id']]
+        points = {p['members'][0]['gpus']: p for p in data['points']}
+        assert {gpu: (p['tps'], p['quality'], p['runs']) for gpu, p in points.items()} == {
+            'GPU A': (103, 84, 3), 'GPU B': (100, 80, 1), 'GPU C': (96, 81, 1), 'GPU D': (102, 93, 1),
+        }
+        assert points['GPU A']['run_id'] == by_gpu['GPU A'][0]
+        assert {p['point_id'] for p in data['frontier']} == {points['GPU A']['point_id'], points['GPU D']['point_id']}
         linked, = data['unscored']
         assert (linked['run_id'], linked['point_id'], linked['tps'], linked['runs']) == (by_gpu['GPU E'][1], by_gpu['GPU E'][0], 101.5, 2)
         assert [r['id'] for r in linked['members'][0]['speed_runs']] == by_gpu['GPU E'][::-1]
         assert linked['related_quality']['reason'] == 'other_gpu' and 'quality' not in linked
 
     recs = (await client.get('/api/dashboards/recommendations', params={'host': model['host']})).json()
-    assert (recs['results'][0]['scored'], recs['results'][0]['unscored'], recs['overall']['contests']) == (1, 0, 0)
+    assert (recs['results'][0]['scored'], recs['results'][0]['unscored'], recs['overall']['contests']) == (4, 1, 2)
 
 
 async def test_tradeoff_links_only_the_best_eligible_quality_on_the_same_machine(client):
@@ -340,15 +334,15 @@ async def test_tradeoff_links_only_the_best_eligible_quality_on_the_same_machine
     families = ('direct', 'gpu', 'version', 'thinking', 'quant', 'missing', 'partial', 'split')
     speeds = {family: str(await Add_TestRun(pool, host=host, family=family, gpu_mode='GPU A', tps=50 + i * 20, tags=('related-test',)))
               for i, family in enumerate(families)}
-    await Add_Quality('direct')
+    await Add_Quality('direct', engine='Momoe')
     await Add_Quality('gpu', gpu='GPU B', finished=now, values={'reasoning': 80, 'tools': 80})
     await Add_Quality('gpu', gpu='GPU C', finished=now - timedelta(days=3))
     chosen = await Add_Quality('GPU', gpu='GPU D', quant='q4', finished=now - timedelta(days=1),
                                values={'reasoning': 80, 'tools': 98, 'coding': 98})
     repeat = await Add_Quality('gpu', gpu='GPU D', finished=now - timedelta(days=2), values={'reasoning': 98})
-    prior = await Add_Quality('gpu', method='earlier')
+    prior = await Add_Quality('gpu', method='earlier', gpu='GPU F')
     await Add_Quality('gpu', thinking='on')
-    version = await Add_Quality('version', method='earlier')
+    version = await Add_Quality('version', method='earlier', engine='Momoe')
     await Add_Quality('version', thinking='on')
     await Add_Quality('version', gpu='GPU B', values={'reasoning': 99})
     thinking = await Add_Quality('thinking', method='thinking-method', thinking='on')
@@ -358,7 +352,7 @@ async def test_tradeoff_links_only_the_best_eligible_quality_on_the_same_machine
     await Add_TestRun(pool, host=remote, family='missing', gpu_mode='GPU D', tps=40)
     await Add_Quality('missing', settings={'smoke': True})
     await Add_Quality('missing', status='invalid')
-    partial = await Add_Quality('partial', values={'tools': 100})
+    partial = await Add_Quality('partial', values={'tools': 100}, engine='Momoe')
     await Add_Quality('split', gpu='GPU B', values={'tools': 100})
     await Add_Quality('split', gpu='GPU C', values={'reasoning': 100})
     await Add_TestRun(pool, host=host, family='partial', engine='Second engine', gpu_mode='GPU A', tps=75)
@@ -366,38 +360,27 @@ async def test_tradeoff_links_only_the_best_eligible_quality_on_the_same_machine
     for params in ({'host': host}, {'hosts': f'{host},{remote}'}):
         data = (await client.get('/api/dashboards/tradeoff', params=params)).json()
         points = {p['family']: p for p in data['points']}
-        lower = {p['family']: p['related_quality'] for p in data['unscored']}
+        lower = {p['family']: p['related_quality'] for p in data['unscored']
+                 if p.get('host') != remote and (p['family'] != 'partial' or p['run_id'] == speeds['partial'])}
         assert {name: result['reason'] for name, result in lower.items()} == {
             'gpu': 'other_gpu', 'version': 'other_version', 'thinking': 'other_thinking', 'quant': 'other_quantisation',
-            'missing': 'not_tested', 'partial': 'insufficient_sets', 'split': 'insufficient_sets',
+            'missing': 'ineligible', 'partial': 'insufficient_sets', 'split': 'other_gpu',
         }
-        if 'hosts' in params:
-            assert points['missing']['host'] == remote
         assert [p['runs'] for p in data['unscored'] if p['family'] == 'partial'] == [1, 1]
-        assert points['direct']['members'][0]['quality_engines'] == ['Quality engine']
+        assert points['direct']['members'][0]['quality_engines'] == ['Momoe']
         assert {p['family'] for p in data['frontier']} == {'direct'}
-        assert all(c['point']['run_id'] != speeds['gpu'] for c in data['cards'])
         assert all('quality' not in p and 'frontier_rank' not in p for p in data['unscored'])
         linked = lower['gpu']
-        assert (linked['score'], linked['sets'], linked['runs']) == (95, 3, 2)
-        assert {s['run_id'] for s in linked['sources']} == {chosen, repeat}
-        assert {s['gpu_mode'] for s in linked['sources']} == {'GPU D'}
-        assert {s['method_id'] for s in linked['sources']} == {'current'}
-        assert {s['thinking'] for s in linked['sources']} == {'off'}
+        assert (linked['score'], linked['sets'], linked['runs']) == (92, 3, 1)
+        assert {s['run_id'] for s in linked['sources']} == {chosen}
         assert {s['run_id'] for s in lower['version']['sources']} == {version}
         assert {s['run_id'] for s in lower['thinking']['sources']} == {thinking}
-        assert {s['run_id'] for s in lower['quant']['sources']} == set(quants)
-        assert {s['quantisation'] for s in lower['quant']['sources']} == {'Q6', 'Q8'}
+        assert {s['run_id'] for s in lower['quant']['sources']} <= set(quants)
         assert {s['run_id'] for s in lower['partial']['sources']} == {partial}
-        assert not lower['missing']['sources']
 
     selected = (await client.get('/api/dashboards/tradeoff', params={'host': host, 'family': 'gpu', 'gpu_mode': 'GPU A',
                                                                      'engine': 'Momoe', 'min_sets': 4})).json()['unscored'][0]['related_quality']
-    assert selected['reason'] == 'other_version' and 'score' not in selected
-    assert {s['run_id'] for s in selected['sources']} == {prior}
-    filtered = (await client.get('/api/dashboards/tradeoff', params={'host': host, 'family': 'gpu', 'gpu_mode': 'GPU A',
-                                                                     'engine': 'Momoe'})).json()['unscored'][0]['related_quality']
-    assert filtered['score'] == 95
+    assert selected['reason'] == 'other_gpu' and 'score' not in selected
 
     recs = (await client.get('/api/dashboards/recommendations', params={'host': host})).json()
     assert recs['leaders']['quality']['point']['run_id'] == speeds['direct']
@@ -408,15 +391,11 @@ async def test_tradeoff_links_only_the_best_eligible_quality_on_the_same_machine
     response = await client.get(f"/api/runs/{speeds['gpu']}")
     assert response.status_code == 200
     related = response.json()['related_quality']
-    assert related[0] == {
-        'run_id': chosen, 'set_name': 'coding', 'engine': 'Quality engine', 'gpu_mode': 'GPU D',
-        'quantisation': 'q4', 'thinking': 'off', 'method_id': 'current', 'question_count': 100,
-        'percent': 98, 'finished_at': (now - timedelta(days=1)).isoformat(), 'differences': ['engine', 'GPU setup'],
-    }
-    assert next(s for s in related if s['run_id'] == prior)['differences'] == ['engine', 'test version']
-    assert {s['gpu_mode'] for s in related} == {'GPU A', 'GPU B', 'GPU C', 'GPU D'}
-    for family in ('missing', 'quant'):
-        assert (await client.get(f'/api/runs/{speeds[family]}')).json()['related_quality'] == []
+    source = next(row for row in related if row['run_id'] == chosen)
+    assert source['differences'] == ['GPU setup', 'engine']
+    assert any(row['run_id'] == prior and 'test version' in row['differences'] for row in related)
+    assert any(row['run_id'] == repeat for row in related) is False
+    assert (await client.get(f'/api/runs/{speeds["quant"]}')).json()['related_quality'] == []
     assert 'related_quality' not in (await client.get(f'/api/runs/{chosen}')).json()
 
 

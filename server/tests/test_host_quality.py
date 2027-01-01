@@ -154,8 +154,8 @@ async def test_quality_pages_use_one_machine_and_compare_only_within_it(site, pa
 
     await page.goto(site.url + '/recommendations')
     dot = page.locator('svg.chart g.dot').and_(page.get_by_label('same-model Q4 on', exact=False))
-    await expect(dot).to_have_count(3)   # all machines: one dot per model and machine, the speed-only machine included
-    await Tick(page, 'Machine', 'test-machine-b')
+    await expect(dot).to_have_count(1)
+    await page.get_by_label('Machine', exact=True).select_option(b['id'])
     await expect(dot).to_have_attribute('aria-label', re.compile(r'123.*40'))
     await expect(page.locator('svg.chart g.dot')).to_have_count(2)
     await expect(page.locator('.hero-name')).to_contain_text('other-model')
@@ -181,7 +181,10 @@ async def test_recommendations_pool_machines_without_averaging_them(client):
     same = {p['host']: p['quality'] for p in data['points'] if p['family'] == 'same-model'}
     assert same == {name: h['score'] for name, h in hosts.items()}
     recs = (await client.get('/api/dashboards/recommendations', params={'hosts': 'all'})).json()
-    assert recs['leaders']['quality']['host'] in hosts
+    assert {part['host']['name'] for part in recs['hosts']} == {*hosts, 'test-machine-c'}
+    assert {part['host']['name']: part['leaders']['quality']['family'] for part in recs['hosts'] if part['leaders']['quality']} == {
+        'test-machine-a': 'same-model', 'test-machine-b': 'other-model',
+    }
     one = (await client.get('/api/dashboards/tradeoff', params={'hosts': 'test-machine-b'})).json()
     assert {p['host'] for p in one['points']} == {'test-machine-b'}
 

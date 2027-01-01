@@ -1,3 +1,9 @@
+## 20270102-0447
+
+- Rank benchmark results per machine and setup, use typical short-test speed, and label related quality by its actual settings.
+- Keep complete quality results with cut-off replies, suppress incomplete results, and export benchmark and sample details.
+- Add audited run exclusions and notes, and fix filtering runs by user.
+
 ## 20270101-2019
 
 - Link same-machine quality tests to speed runs, show related GPU scores with their source, and group repeated unscored runs.

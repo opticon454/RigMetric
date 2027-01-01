@@ -8,8 +8,8 @@ import TagChips from '../components/TagChips'
 import { useFetch } from '../hooks'
 import { useLiveRefresh } from '../live'
 
-interface Ctx { points: { id: string; host_name: string; gpu_mode: string; engine: string; prompt_tokens: number; context: number; quantisation: string; concurrent_models: number | null; decode_tps: number | null; prefill_tps: number | null; request_seconds: number | null }[]; note: string }
-interface Hw { rows: { host_name: string; gpu_mode: string; engine: string; quantisation: string; runs: number; max_concurrent: number | null; decode_tps: number | null; prefill_tps: number | null; request_seconds: number | null }[] }
+interface Ctx { points: { series: number; engine_version: string; test: string; speculation: string | null; id: string; host_name: string; gpu_mode: string; engine: string; prompt_tokens: number; context: number; quantisation: string; concurrent_models: number | null; decode_tps: number | null; prefill_tps: number | null; request_seconds: number | null }[]; note: string }
+interface Hw { rows: { context: number | null; engine_version: string; speculation: string | null; host_name: string; gpu_mode: string; engine: string; quantisation: string; runs: number; max_concurrent: number | null; decode_tps: number | null; prefill_tps: number | null; request_seconds: number | null }[] }
 
 export default function Explore() {
   const [sp, setSp] = useSearchParams()
@@ -26,14 +26,14 @@ export default function Explore() {
   const firstRun = useFetch<{ tags: string[] } | null>(family ? `/api/runs?${qs({ family, limit: 1 })}` : null)
   const tags = firstRun.data?.tags ?? []
   useLiveRefresh(['run.finished', 'run.deleted'], () => { void ctx.reload(); void hw.reload(); void filters.reload(); void tradeoff.reload(); void reloadHosts() })
-  const series: Series[] = []
+  const groups = new Map<number, Series>()
   for (const p of ctx.data?.points ?? []) {
     if (p.decode_tps === null) continue
     const shared = (p.concurrent_models ?? 0) > 1
     const suffix = shared ? ' (shared)' : ''
-    const name = `${p.host_name ?? 'unknown'} ${p.gpu_mode ?? ''} ${p.quantisation}`.trim() + suffix
-    let s = series.find(x => x.name === name)
-    if (!s) { s = { name, points: [], dashed: shared }; series.push(s) }
+    const name = [p.host_name, p.gpu_mode, p.quantisation, p.engine, p.engine_version, p.context, p.test, p.speculation && `speculation ${p.speculation}`].filter(Boolean).join(' ') + suffix
+    let s = groups.get(p.series)
+    if (!s) { s = { name, points: [], dashed: shared }; groups.set(p.series, s) }
     s.points.push({ x: p.prompt_tokens, y: p.decode_tps })
   }
   const set = (k: string, v: string) => { const n = new URLSearchParams(sp); if (v) n.set(k, v); else n.delete(k); setSp(n, { replace: true }) }
@@ -91,11 +91,11 @@ export default function Explore() {
               <div className="panel"><h2>Speed against measured prompt length</h2>
               {tags.length > 0 && <TagChips tags={tags} />}
                 {ctx.data?.points?.some(p => (p.concurrent_models ?? 0) > 1) && <p className="muted">Dashed lines and rows marked Shared were measured while other models ran at the same time, which is why they are slower than the solo results.</p>}
-                <LineChart series={series.map(s => ({ ...s, points: s.points.sort((a, b) => a.x - b.x) }))} yLabel="decode tokens/s" xLabel="prompt tokens (measured, log scale)" logX />
+                <LineChart series={[...groups.values()].map(s => ({ ...s, points: s.points.sort((a, b) => a.x - b.x) }))} yLabel="decode tokens/s" xLabel="prompt tokens (measured, log scale)" logX />
                 <p className="muted">{ctx.data?.note}</p></div>
               <div className="panel"><h2>Across hardware and GPU selection</h2>
                 <div className="scroll"><table><thead><tr><th>Host</th><th>GPUs</th><th>Engine</th><th>Quant</th><th>Load</th><th className="r">Runs</th><th className="r">Decode tok/s</th><th className="r">Prefill tok/s</th><th className="r">Request s</th></tr></thead>
-                  <tbody>{(hw.data?.rows ?? []).map((r, i) => <tr key={i}><td>{r.host_name}</td><td>{r.gpu_mode}</td><td>{r.engine}</td><td>{r.quantisation}</td><td>{r.max_concurrent && r.max_concurrent > 1 ? `Shared x${r.max_concurrent}` : 'Solo'}</td><td className="r">{r.runs}</td><td className="r">{num(r.decode_tps, 1)}</td><td className="r">{num(r.prefill_tps, 1)}</td><td className="r">{num(r.request_seconds, 2)}</td></tr>)}</tbody></table></div></div>
+                  <tbody>{(hw.data?.rows ?? []).map((r, i) => <tr key={i}><td>{r.host_name}</td><td>{r.gpu_mode}</td><td>{r.engine} {r.engine_version}{r.context != null && <div>Context {num(r.context, 0)}</div>}{r.speculation && <div>Speculation {r.speculation}</div>}</td><td>{r.quantisation}</td><td>{r.max_concurrent && r.max_concurrent > 1 ? `Shared x${r.max_concurrent}` : 'Solo'}</td><td className="r">{r.runs}</td><td className="r">{num(r.decode_tps, 1)}</td><td className="r">{num(r.prefill_tps, 1)}</td><td className="r">{num(r.request_seconds, 2)}</td></tr>)}</tbody></table></div></div>
             </>
           )}
         </>

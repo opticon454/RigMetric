@@ -12,8 +12,7 @@ from . import queries
 from .reference_checks import Finish_Reference
 from .auth import Check_Owner, Created_By_Id, Find_Principal, Get_AuthMode, current_principal, Write_Audit
 from .events import Dump_Json, Send_Event
-from .telemetry import Get_TelemetrySummary
-from .stats import Get_RunStats
+from .api import Read_RunDetail
 from .testcatalog import CATALOG, Test_Plan
 
 INSTRUCTIONS = ('RigMetric results database for local LLM benchmarks. Start with get_filter_options to see valid filter values, then list_runs. '
@@ -43,10 +42,10 @@ def Build_Mcp(app):
     @mcp.tool()
     async def list_runs(kind: str = '', engine: str = '', family: str = '', quantisation: str = '', gpu_mode: str = '', host: str = '', status: str = '',
                         tag: str = '', q: str = '', since_days: int = 0, prompt_min: int = 0, prompt_max: int = 0, model_family: str = '', shared: str = '',
-                        sort: str = 'finished_at', direction: str = 'desc', limit: int = 50, offset: int = 0) -> dict:
+                        user: str = '', excluded: str = '', sort: str = 'finished_at', direction: str = 'desc', limit: int = 50, offset: int = 0) -> dict:
         """Filtered list of runs (comma-separate several values per filter). Returns total and rows with median speeds in summary.medians."""
         params = {k: str(v) for k, v in dict(kind=kind, engine=engine, family=family, quantisation=quantisation, gpu_mode=gpu_mode, host=host, status=status,
-                                              tag=tag, q=q, since_days=since_days or '', prompt_min=prompt_min or '', prompt_max=prompt_max or '', model_family=model_family, shared=shared, sort=sort, dir=direction).items() if v != ''}
+                                              tag=tag, q=q, since_days=since_days or '', prompt_min=prompt_min or '', prompt_max=prompt_max or '', model_family=model_family, shared=shared, user=user, excluded=excluded, sort=sort, dir=direction).items() if v != ''}
         async with pool().connection() as conn:
             total, rows = await queries.Get_Runs(conn, params, min(limit, 200), offset)
         return Plain({'total': total, 'runs': rows})
@@ -56,15 +55,12 @@ def Build_Mcp(app):
         """One run in full: settings, hardware, the statistics table (avg, min, max, p99, p90, p50, std per metric), quality scores with their extra
         (errors, truncated and unreadable replies, interval, method_id) and outages. The run's summary.validity says whether it counts."""
         async with pool().connection() as conn:
-            run = await (await conn.execute('SELECT * FROM runs WHERE id = %s', (run_id,))).fetchone()
-            if run is None:
-                return {'error': 'run not found'}
-            run.pop('raw', None)
-            run['telemetry_summary'] = await Get_TelemetrySummary(conn, run_id)
-            samples = await (await conn.execute('SELECT * FROM samples WHERE run_id = %s', (run_id,))).fetchall()
-            scores = await (await conn.execute("SELECT set_name, correct, total, percent, extra->'truncated' AS truncated, extra->'unreadable' AS unreadable, extra FROM quality_scores WHERE run_id = %s", (run_id,))).fetchall()
-            outages = await (await conn.execute('SELECT started_at, ended_at, cycles FROM outages WHERE run_id = %s', (run_id,))).fetchall()
-        return Plain({'run': run, 'stats': Get_RunStats(samples), 'quality': scores, 'outages': outages, 'sample_count': len(samples)})
+            try:
+                data = await Read_RunDetail(conn, run_id)
+            except HTTPException as exc:
+                return {'error': exc.detail}
+        data.pop('samples')
+        return Plain({**data, 'sample_count': data['run']['sample_count']})
 
     @mcp.tool()
     async def compare_runs(run_ids: list[str], host: str = '') -> dict:
@@ -81,11 +77,11 @@ def Build_Mcp(app):
         return await api('GET', '/standings', {'set': set_name, 'thinking': thinking, 'host': host})
 
     @mcp.tool()
-    async def get_tradeoff(host: str = '', gpu_mode: str = '', engine: str = '', bucket: str = '', since_days: int = 0, include_shared: str = '') -> dict:
+    async def get_tradeoff(host: str = '', gpu_mode: str = '', engine: str = '', bucket: str = '', since_days: int = 0, include_shared: str = '', thinking: str = 'off') -> dict:
         """Quality and speed for the same machine, with its frontier and cards. Without a host name or ID, returns one group per machine."""
         return await api('GET', '/dashboards/tradeoff', {
             'host': host, 'gpu_mode': gpu_mode, 'engine': engine, 'bucket': bucket,
-            'since_days': since_days or None, 'include_shared': include_shared,
+            'since_days': since_days or None, 'include_shared': include_shared, 'thinking': thinking,
         })
 
     @mcp.tool()
@@ -118,9 +114,9 @@ def Build_Mcp(app):
         return CATALOG
 
     @mcp.tool()
-    async def get_recommendations(include_shared: str = '', host: str = '') -> dict:
+    async def get_recommendations(include_shared: str = '', host: str = '', thinking: str = 'off') -> dict:
         """Per-task recommendations and leaders. Specify a host name or ID, or receive one result group per machine."""
-        return await api('GET', '/dashboards/recommendations', {'host': host, 'include_shared': include_shared})
+        return await api('GET', '/dashboards/recommendations', {'host': host, 'include_shared': include_shared, 'thinking': thinking})
 
     @mcp.tool()
     async def get_stability(days: int = 90) -> dict:
