@@ -152,10 +152,10 @@ async def test_quality_pages_use_one_machine_and_compare_only_within_it(site, pa
     await Tick(page, 'Quality set', 'Tool calling')
     await expect(reasoning).to_have_count(0)
 
-    await page.goto(site.url + '/recommendations')
+    await page.goto(site.url + '/recommendations?host=test-machine-a')
     dot = page.locator('svg.chart g.dot').and_(page.get_by_label('same-model Q4 on', exact=False))
     await expect(dot).to_have_count(1)
-    await page.get_by_label('Machine', exact=True).select_option(b['id'])
+    await page.get_by_role('combobox', name='Machine', exact=True).select_option(b['id'])
     await expect(dot).to_have_attribute('aria-label', re.compile(r'123.*40'))
     await expect(page.locator('svg.chart g.dot')).to_have_count(2)
     await expect(page.locator('.hero-name')).to_contain_text('other-model')

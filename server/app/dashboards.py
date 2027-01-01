@@ -218,7 +218,7 @@ def Get_QualityMatches(rows, speed, sets, methods, thinking, min_sets):
 
 async def Get_RunQuality(conn, run):
     if not run['host_id'] or not run['family']:
-        return []
+        return [], 'unidentified_setup'
     rows = await Read_QualityEvidence(conn, run['host_id'], [Normalise_Label(run['family'])])
     thinking = (run['summary'] or {}).get('thinking') or (run['settings'] or {}).get('thinking') or 'off'
     methods, _ = await Get_CurrentMethods(conn, run['host_id'], list({row['set_name'] for row in rows}), thinking, include_size=True)
@@ -240,7 +240,10 @@ async def Get_RunQuality(conn, run):
         if not row['score_eligible']:
             differences.append('excluded from comparisons' if row['exclusion_reason'] else 'outside comparison rules')
         sources.append({**Get_QualitySource(row), 'differences': differences})
-    return sources
+    if sources:
+        return sources, None
+    reason = Get_QualityMatches(rows, run, DEFAULT_SETS, methods, thinking, 2)['reason']
+    return [], reason
 
 
 async def Get_MergedTradeoff(conn, machines, params, *, include_related=True):
@@ -312,6 +315,9 @@ async def Read_SpeedRuns(conn, params, host_id=None, max_prompt=None):
         options = params['gpu_mode'].split(',')
         wanted = {(Get_MachineKey(r), Get_GpuKey(r)) for r in rows if r['gpu_mode'] in options}
         rows = [r for r in rows if (Get_MachineKey(r), Get_GpuKey(r)) in wanted]
+    gpu_key = params.get('gpu_key')
+    if isinstance(gpu_key, tuple):
+        rows = [r for r in rows if (Get_MachineKey(r), Get_GpuKey(r)) == gpu_key]
     return rows
 
 

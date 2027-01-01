@@ -67,7 +67,7 @@ def Get_ResultStats(run, scores, samples):
     measured = [s for s in samples if s['phase'] == 'measured']
     counts = {'sample_count': len(measured), 'successful_samples': sum(s['ok'] for s in measured)}
     scores = queries.Set_ResultFields(run, scores, counts)
-    stats = Get_RunStats(measured if queries.Has_Result(run) else [])
+    stats = Get_RunStats(measured if queries.Has_Result(run) or run['status'] == 'running' else [])
     return stats, scores
 
 
@@ -85,12 +85,12 @@ async def Read_RunDetail(conn, run_id, raw=False):
     outages = await (await conn.execute('SELECT id, started_at, ended_at, cycles FROM outages WHERE run_id = %s', (run_id,))).fetchall()
     job = await (await conn.execute('SELECT status FROM jobs WHERE id = %s', (run['job_id'],))).fetchone() if run['job_id'] else None
     run['job_status'] = job['status'] if job else None
-    if not queries.Has_Result(run):
+    if not queries.Has_Result(run) and run['status'] != 'running':
         for sample in samples:
             sample.update(decode_tps=None, prefill_tps=None)
     detail = {'run': run, 'stats': stats, 'samples': samples, 'quality': scores, 'host': host, 'outages': outages}
     if run['kind'] == 'speed':
-        detail['related_quality'] = await dashboards.Get_RunQuality(conn, run)
+        detail['related_quality'], detail['related_quality_reason'] = await dashboards.Get_RunQuality(conn, run)
     return detail
 
 
@@ -422,8 +422,8 @@ async def Read_Recommendations(conn, host='', include_shared=False, gpu_mode='',
         data = await read({**base, 'gpu_mode': chosen or gpu_mode})
         out = Rank_Recommendations(data)
         gpu_leaders = []
-        for variants in setups.values():
-            gdata = await read({**base, 'gpu_mode': ','.join(variants)})
+        for key, variants in setups.items():
+            gdata = await read({**base, 'gpu_mode': ','.join(variants), 'gpu_key': key})
             rows = Rank_Recommendations(gdata)
             wins = Count_Wins(rows, dashboards.Get_RankingPoints(gdata['points']))
             gpu_leaders.append({'gpu_mode': variants[0], 'contests': wins['contests'], 'leader': wins['leaders'][0] if wins['leaders'] else None,

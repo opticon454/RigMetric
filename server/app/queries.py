@@ -39,7 +39,10 @@ def Set_ResultFields(run, scores, sample_counts):
     if not Has_Result(run):
         for field in ('medians', 'stats', 'correct', 'percent', 'score', 'output_token_throughput', 'request_throughput', 'metrics', 'ci95'):
             summary.pop(field, None)
-        scores = []
+        scores = [{**score, 'percent': None, 'extra': {
+            key: value for key, value in (score['extra'] or {}).items()
+            if key not in ('ci95', 'metrics', 'percent', 'score')
+        }} for score in scores] if run['status'] == 'interrupted' else []
     run['score'] = scores[0]['percent'] if len(scores) == 1 else None
     return scores
 

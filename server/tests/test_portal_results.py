@@ -86,7 +86,8 @@ async def test_non_results_keep_metadata_without_score_or_speed(client, status):
                            scores={'reasoning': 55}, settings={'size': 100, 'test': 'quality.reasoning'},
                            summary={'thinking': 'off', 'method_id': 'test-v1'})
     detail = (await client.get(f'/api/runs/{run}')).json()
-    assert detail['quality'] == [] and all(value is None for value in detail['stats'].values())
+    assert all(q['percent'] is None for q in detail['quality'])
+    assert all(value is None for value in detail['stats'].values())
     assert 'medians' not in detail['run']['summary']
     assert detail['run']['test'] == 'quality.reasoning'
     rows = (await client.get('/api/runs', params={'family': f'bad-{status}'})).json()

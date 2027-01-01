@@ -129,14 +129,14 @@ async def test_tradeoff_chart_shows_gpu_results_and_opens_a_run_picker(site, pag
     await page.goto(dashboard)
     chart = page.locator('svg.chart')
     await expect(chart.locator('g.dot')).to_have_count(3)
-    await expect(chart.locator('g.dot.on-frontier')).to_have_count(3)
+    await expect(chart.locator('g.dot.on-frontier')).to_have_count(2)
     merged = chart.get_by_role('button', name=re.compile('GPU A'))
     separate = chart.get_by_role('button', name=re.compile('GPU C'))
-    await merged.locator('circle').first.hover()
+    await merged.focus()
     tooltip = page.locator('.chart-wrap').get_by_role('status')
     await expect(tooltip).to_contain_text('GPU A: 101.5 tokens/s, quality 80.0, 2 speed runs')
     await expect(tooltip).not_to_contain_text('unknown')   # runs without a VRAM figure hide the memory line
-    await merged.locator('circle').first.click()
+    await merged.press('Enter')
     picker = page.get_by_role('dialog', name='Speed runs for ui-grouped Q4')
     await expect(picker).to_be_visible()
     await expect(picker.get_by_role('button', name='Close')).to_be_focused()
@@ -230,7 +230,7 @@ async def test_dashboard_links_related_quality_and_groups_the_unscored_lanes(sit
     await expect(page.locator(f'a[href="/runs/{gpu_source}"]').first).to_be_visible()
     await expect(page.get_by_role('row', name=re.compile('Quality engine.*GPU B')).first).to_contain_text('GPU setup, engine')
     await page.goto(f'{site.url}/runs/{missing}')
-    await expect(page.get_by_text('No displayable score for this model and quantisation on this machine.')).to_be_visible()
+    await expect(page.get_by_text('No quality test recorded for this model on this machine.')).to_be_visible()
     assert page.problems == []
 
 
@@ -264,7 +264,7 @@ async def test_a_recommendations_dot_opens_its_own_run_page_and_the_chart_filter
         await Add_TestRun(pool, kind='quality', family='ui-pick', quant=quant, tps=None, prompt_tokens=None, scores={'reasoning': 80, 'tools': 80}, host='ui-pick-host')
     await page.goto(site.url + '/recommendations')
     await expect(page.get_by_text('Measure every model, engine, and GPU rig.', exact=True)).to_be_visible()
-    await expect(page.get_by_label('Machine').locator('option:checked')).to_have_text('ui-pick-host')
+    await page.get_by_role('combobox', name='Machine', exact=True).select_option(label='ui-pick-host')
     await Tick(page, 'Model', 'ui-pick')
     await expect(page.locator('svg.chart g.dot')).to_have_count(2)
     await Tick(page, 'Quantisation', 'Q8')
@@ -305,7 +305,9 @@ async def test_a_new_model_appears_on_the_chart_without_reloading(site, page):
                                                     'gpu_mode': 'a5000', 'tags': ['live'], 'hardware': {},
                                                     'settings': {'test': 'speed.short', 'fixed_length': True}})
     run_id = (await agent.Recv())['run_id']
-    await agent.Send(type='run.samples', run_id=run_id, samples=[{'seq': 0, 'prompt_tokens': 200, 'decode_tps': 50.0, 'latency_ms': 900, 'ttft_ms': 100}])
+    await agent.Send(type='run.samples', run_id=run_id, samples=[
+        {'seq': seq, 'prompt_tokens': 200, 'decode_tps': 50.0, 'latency_ms': 900, 'ttft_ms': 100} for seq in (0, 1)
+    ])
     await agent.Send(type='run.finish', run_id=run_id, status='complete')
     await expect(page.locator('svg.chart .dot')).to_have_count(4, timeout=8000)
     assert await page.evaluate('window.__marker') == 'same page'   # the page was never reloaded
@@ -551,7 +553,7 @@ async def test_quantisation_filter_selects_several_values_clears_and_survives_re
         await Add_TestRun(pool, family='ui-quant-filter', quant=quant, tps=speed, tags=('UI quant filter',), vram_mib=12000)
         await Add_TestRun(pool, kind='quality', family='ui-quant-filter', quant=quant, tps=None,
                           scores={'reasoning': speed, 'tools': speed}, tags=('UI quant filter',))
-    await page.goto(site.url + path + '?family=ui-quant-filter')
+    await page.goto(site.url + path + '?family=ui-quant-filter&host=H1')
     rows = page.locator('tbody tr') if path == '/runs' else page.get_by_role('row').filter(has=page.get_by_role('cell', name='UI quant filter', exact=True))
     await Tick(page, 'Quantisation', 'UI-Q4')
     assert 'quantisation=UI-Q4' in page.url

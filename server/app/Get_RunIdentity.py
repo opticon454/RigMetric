@@ -24,24 +24,36 @@ def Normalise_Gpu(value, host=''):
 
 def Get_GpuKey(run):
     selection = (run.get('settings') or {}).get('gpus') or {}
-    if isinstance(selection, dict) and selection.get('uuids') and all(selection['uuids']):
-        return tuple(sorted(Normalise_Label(uuid) for uuid in selection['uuids']))
     label = run.get('gpu_mode') or ''
     host = run.get('host_name') or ''
     inventory = (run.get('hardware') or {}).get('gpus') or []
+    unknown = ('unknown', str(run.get('id')))
+
+    def Get_CardKey(gpu):
+        name = Normalise_Gpu(gpu.get('name'))
+        slot = gpu.get('pci_bus') or gpu.get('index')
+        return Normalise_Label(gpu.get('uuid')) or (f'{name}@{slot}' if slot is not None else name)
+
+    if isinstance(selection, dict):
+        if uuids := selection.get('uuids'):
+            if all(uuids):
+                return tuple(sorted(Normalise_Label(uuid) for uuid in uuids))
+        if indexes := selection.get('indexes'):
+            by_index = {str(gpu['index']): gpu for gpu in inventory if gpu.get('index') is not None}
+            if all(str(index) in by_index for index in indexes):
+                return tuple(sorted(Get_CardKey(by_index[str(index)]) for index in indexes))
     if not label:
-        return ('unknown', str(run.get('id')))
+        return unknown
     cards = []
     for part in label.split('+'):
         name = Normalise_Gpu(part, host)
         matches = [gpu for gpu in inventory if name in (Normalise_Gpu(gpu.get('name')), Normalise_Label(gpu.get('uuid')))]
         if len(matches) > 1:
             # An old name-only record cannot identify which identical card ran.
-            return ('unknown', str(run.get('id')))
-        uuid = matches[0].get('uuid') if matches else None
-        cards.append(Normalise_Label(uuid) or name)
+            return unknown
+        cards.append(Get_CardKey(matches[0]) if matches else name)
     if len(set(cards)) != len(cards):
-        return ('unknown', str(run.get('id')))
+        return unknown
     return tuple(sorted(cards))
 
 
@@ -85,13 +97,13 @@ def Get_SpeedProtocol(run):
 def Is_ShortSpeed(run):
     settings = run.get('settings') or {}
     test = settings.get('test')
-    return test == 'speed.short' or (test in (None, 'speed') and settings.get('output_tokens') != 128)
+    return test in ('speed.short', 'speed.multi') or (test in (None, 'speed') and settings.get('output_tokens') != 128)
 
 
 def Group_SpeedRuns(rows):
     groups = defaultdict(list)
     for row in rows:
-        if row['successful_samples'] >= 2 and row['tps'] is not None:
+        if row['successful_samples'] >= 2 and row['tps'] is not None and row['tps'] > 0:
             groups[Get_SetupKey(row), Get_SpeedProtocol(row)].append(row)
     return groups
 

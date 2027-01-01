@@ -5,6 +5,7 @@ import { pointKey } from '../charts'
 import { LineChart, type Series } from '../charts'
 import { num } from '../format'
 import TagChips from '../components/TagChips'
+import { Get_TradeQualityLabel } from '../components/Show-RelatedQuality'
 import { useFetch } from '../hooks'
 import { useLiveRefresh } from '../live'
 
@@ -62,15 +63,16 @@ export default function Explore() {
               {(() => {
                 const all = [...(hostTradeoff?.points ?? []), ...(hostTradeoff?.unscored ?? [])].filter(p => p.tags.includes(tag))
                 if (!all.length) return <p>No models carry this tag yet.</p>
-                const scored = all.filter(p => p.quality != null)
+                const eligible = all.filter(p => p.rankable !== false)
+                const scored = eligible.filter(p => p.quality != null)
                 const sorted = [...all].sort((a, b) => (b.quality ?? -1) - (a.quality ?? -1) || b.tps - a.tps)
-                const fastest = [...all].sort((a, b) => b.tps - a.tps)[0]
+                const fastest = [...eligible].sort((a, b) => b.tps - a.tps)[0]
                 const topQ = scored.length ? scored.reduce((a, b) => (b.quality! > a.quality!) ? b : a) : null
                 return (
                   <>
-                    <p className="muted">{all.length} {all.length === 1 ? 'result' : 'results'} for this tag{scored.length > 0 && <>, {scored.length} scored</>}. Fastest: {fastest.family} {fastest.quantisation} at {num(fastest.tps, 0)} tokens/s{topQ ? `, highest quality: ${topQ.family} ${topQ.quantisation} at quality ${num(topQ.quality!, 1)}` : ''}.</p>
+                    <p className="muted">{all.length} {all.length === 1 ? 'result' : 'results'} for this tag{scored.length > 0 && <>, {scored.length} scored</>}.{fastest && <> Fastest: {fastest.family} {fastest.quantisation} at {num(fastest.tps, 0)} tokens/s</>}{topQ ? `, highest quality: ${topQ.family} ${topQ.quantisation} at quality ${num(topQ.quality!, 1)}` : ''}.</p>
                     <div className="scroll"><table><thead><tr><th>Model</th><th>Quantisation</th><th>GPU setup</th><th className="r">Tokens/s</th><th className="r">Quality</th><th className="r">Runs</th><th>Memory</th><th>Tags</th></tr></thead>
-                      <tbody>{sorted.map(p => <tr key={pointKey(p)}><td><a href={`/explore?family=${encodeURIComponent(p.family)}&quantisation=${encodeURIComponent(p.quantisation)}`}>{p.family}</a></td><td>{p.quantisation}</td><td>{p.members.map(m => m.gpus).join(', ')}</td><td className="r">{num(p.tps, 0)}</td><td className="r">{p.quality != null ? num(p.quality, 1) : 'not scored'}</td><td className="r">{p.runs}</td><td>{p.bucket ?? 'n/a'}</td><td><TagChips tags={p.tags} /></td></tr>)}</tbody></table></div>
+                      <tbody>{sorted.map(p => <tr key={pointKey(p)}><td><a href={`/explore?family=${encodeURIComponent(p.family)}&quantisation=${encodeURIComponent(p.quantisation)}`}>{p.family}</a></td><td>{p.quantisation}</td><td>{p.members.map(m => m.gpus).join(', ')}</td><td className="r">{num(p.tps, 0)}</td><td className="r">{p.quality != null ? num(p.quality, 1) : Get_TradeQualityLabel(p)}</td><td className="r">{p.runs}</td><td>{p.bucket ?? 'n/a'}</td><td><TagChips tags={p.tags} /></td></tr>)}</tbody></table></div>
                   </>
                 )
               })()}

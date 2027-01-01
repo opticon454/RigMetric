@@ -114,7 +114,7 @@ export interface TradeoffMember {
   quality_engines?: (string | null)[]
   speed_runs: { id: string; tps: number; engine: string | null; finished_at: string | null }[]
 }
-export interface TradeoffPoint extends Point { point_id: string; run_id: string; members: TradeoffMember[]; context?: number | null; engine_version?: string | null; speculation?: string | null; related_quality?: RelatedQuality }
+export interface TradeoffPoint extends Point { point_id: string; run_id: string; members: TradeoffMember[]; rankable?: boolean; context?: number | null; engine_version?: string | null; speculation?: string | null; related_quality?: RelatedQuality }
 export interface Tradeoff { host?: Pick<QualityHost, 'id' | 'name'>; machines?: Pick<QualityHost, 'id' | 'name'>[]; points: TradeoffPoint[]; unscored: TradeoffPoint[]; frontier: TradeoffPoint[]; cards: { title: string; point: TradeoffPoint }[]; sets: string[]; footnote: string; min_sets?: number; shared_excluded?: number; thinking: Thinking; methods: Record<string, string>; other_versions: number }
 export interface Host {
   id: string; name: string; os: string | null; arch: string | null; status: string; last_seen: string | null; hardware: Record<string, any>

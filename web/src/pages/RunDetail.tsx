@@ -15,6 +15,7 @@ interface Detail {
   stats: Record<string, Summary | null>
   samples: Record<string, any>[]
   quality: QualityScore[]
+  related_quality_reason?: string
   related_quality?: (QualitySource & { differences: string[] })[]
   host: { name: string; os: string; arch: string; hardware: Record<string, any> } | null
   outages: { id: number; started_at: string; ended_at: string | null; cycles: number }[]
@@ -45,8 +46,15 @@ export default function RunDetail() {
 
   if (error) return <p className="error" role="alert">{error}</p>
   if (!data) return <p>Loading.</p>
-  const { run, stats, samples, quality, host, outages, related_quality: relatedQuality = [] } = data
+  const { run, stats, samples, quality: qualityRows, host, outages, related_quality: relatedQuality = [] } = data
+  const quality = qualityRows.filter(q => q.percent != null)
   const hasResult = run.status === 'complete' && (run.summary?.validity?.status ?? 'complete') === 'complete'
+  const qualityMessage = ({
+    not_tested: 'No quality test recorded for this model on this machine.',
+    other_quantisation: 'Quality tests used a different quantisation.',
+    invalid: 'The quality tests did not produce a valid score.',
+    unidentified_setup: 'The model or machine was not recorded.',
+  } as Record<string, string>)[data.related_quality_reason ?? '']
   const telemetryRows = Get_TelemetryRows(run)
   const validity = run.summary?.validity
   const templateCheck = run.settings?.template_check
@@ -154,7 +162,7 @@ export default function RunDetail() {
 
       {run.kind === 'speed' && <section className="panel">
         <h2>Quality tests for this model</h2>
-        {relatedQuality.length === 0 ? <p>No displayable score for this model and quantisation on this machine.</p> :
+        {relatedQuality.length === 0 ? <p>{qualityMessage || 'No displayable quality score for this setup.'}</p> :
           <div className="scroll"><table>
             <thead><tr><th>Quality run</th><th>Engine</th><th>GPU setup</th><th>Thinking</th><th>Test version</th><th>Differences</th><th>Finished</th></tr></thead>
             <tbody>{relatedQuality.map(source => <tr key={`${source.run_id}/${source.set_name}`}>
@@ -166,7 +174,7 @@ export default function RunDetail() {
           </table></div>}
       </section>}
 
-      {hasResult && measured.length > 0 && (
+      {(hasResult || run.status === 'running') && measured.length > 0 && (
         <div className="panel">
           <h2>Statistics over {measured.length} requests{failed.length ? ` (${failed.length} failed, not included)` : ''}</h2>
           <div className="scroll"><table className="stats">

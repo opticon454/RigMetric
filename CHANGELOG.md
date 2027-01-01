@@ -1,3 +1,8 @@
+## 20270102-0500
+
+- Preserve live request statistics and interrupted answer counts while withholding incomplete scores.
+- Resolve GPU selections from recorded card indices and keep shared speed tests separate.
+
 ## 20270102-0447
 
 - Rank benchmark results per machine and setup, use typical short-test speed, and label related quality by its actual settings.

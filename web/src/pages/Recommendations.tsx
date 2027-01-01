@@ -231,7 +231,7 @@ export default function Recommendations() {
       <details className="more"><summary>How this is worked out</summary>
         <p className="muted">Data-driven starting point from measured results. Best quality needs a quality score; the fastest model includes unscored ones. This is not a substitute for a reviewed recommendation, and quality here means the quality sets that were run, not every kind of task.</p>
       <div className="explanation" role="note">
-        <p><strong>Scored</strong> means the model has at least one quality test result (for example tool calling or coding) on the current test version, so it can be ranked on quality. <strong>Unscored</strong> means only speed was measured, so it is shown but not ranked on quality.</p>
+        <p><strong>Scored</strong> setups have matching quality tests for the ranking. <strong>Unscored</strong> setups have a speed result and may have related quality in the chart.</p>
       </div>
       </details>
       </>}

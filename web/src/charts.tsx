@@ -23,6 +23,7 @@ export function Scatter({ points, unscored = [], frontier, slowBelow = 20, newKe
   const all = [...points, ...unscored]
   const hover = all.find(p => pointKey(p) === hoverKey)
   const focused = all.find(p => pointKey(p) === focusKey)
+  const hoverSources = hover?.quality === undefined ? hover?.related_quality?.sources ?? [] : []
   const relatedKeys = new Set(unscored.filter(p => p.related_quality?.sources.length).map(pointKey))
   const relatedCount = relatedKeys.size, untestedCount = unscored.length - relatedCount
   const lanes = [
@@ -70,7 +71,7 @@ export function Scatter({ points, unscored = [], frontier, slowBelow = 20, newKe
           return (
             <g key={k} tabIndex={0} role="button" aria-haspopup={p.runs > 1 ? 'dialog' : undefined}
               aria-label={`${p.family} ${p.quantisation}${p.host ? ` on ${p.host}` : ''}: ${p.members.map(m => m.gpus).join(', ')}, ${num(p.tps, 1)} tokens per second, ${Get_TradeQualityLabel(p)}, ${p.runs} speed ${p.runs === 1 ? 'run' : 'runs'}`}
-              aria-keyshortcuts={p.related_quality?.sources.length ? 'ArrowDown' : undefined}
+              aria-keyshortcuts={p.quality === undefined && p.related_quality?.sources.length ? 'ArrowDown' : undefined}
               onMouseEnter={() => setHoverKey(k)}
               onFocus={() => { setFocusKey(k); setHoverKey(k) }}
               onClick={e => { e.currentTarget.focus(); onPick(p) }}
@@ -92,7 +93,7 @@ export function Scatter({ points, unscored = [], frontier, slowBelow = 20, newKe
         {focused && <circle cx={x(focused.tps)} cy={dotY(focused)} r={radius(focused) + 2} className="dot-focus-ring" aria-hidden="true" />}
       </svg>
       {hover && (
-        <div ref={tooltip} className={`tooltip${hover.related_quality?.sources.length ? ' has-links' : ''}`} role="status">
+        <div ref={tooltip} className={`tooltip${hoverSources.length ? ' has-links' : ''}`} role="status">
           <strong>{hover.family} {hover.quantisation}{hover.host ? ` on ${hover.host}` : ''}</strong>
           {hover.members.map(m => {
             const engineNote = Get_QualityEngineNote(m)
@@ -102,7 +103,7 @@ export function Scatter({ points, unscored = [], frontier, slowBelow = 20, newKe
           {hover.context != null && <div>Context {num(hover.context, 0)}</div>}
           {hover.speculation && <div>Speculation {hover.speculation}</div>}
           {hover.quality === undefined && <div>{Get_TradeQualityLabel(hover)}</div>}
-          {hover.related_quality && <Show_QualitySources sources={hover.related_quality.sources} />}
+          {hoverSources.length > 0 && <Show_QualitySources sources={hoverSources} />}
           {hover.bucket !== 'unknown' && <div>{hover.bucket === 'Cloud' ? 'Cloud' : `GPU memory: ${hover.bucket}`}</div>}
           {hover.tags.length > 0 && <div>{hover.tags.join(', ')}</div>}
         </div>
