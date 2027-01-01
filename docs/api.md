@@ -42,6 +42,8 @@ Compare returns `{runs, hosts: [{host, comparisons}]}`. The `runs` array contain
 
 Speed keeps `runs[].versus_first` against the first returned run, with sample counts, decode-rate `ratio` and `ci95` when eligible. Paired verdicts include an equivalence `margin` and a `verdict` (`a better`, `b better`, `equivalent` or `too close to call`). An ineligible pair within a group returns `not comparable` and a `reason`.
 
+For a speed run, `GET /runs/{id}` also returns `related_quality`, up to 12 quality source entries for the same machine, model and quantisation, ordered by match. It shows the latest run for each combination of set, engine, GPU setup, thinking mode and version. Each source has the fields described for trade-off below, plus `differences` for the engine, GPU setup, thinking mode or current test version. An empty array means there are no eligible runs for that model and quantisation on that machine.
+
 Run detail and comparison include `run.telemetry_summary`, computed from all stored points with the run ID. This also summarises earlier runs using the readings they stored.
 
 - `gpus` is keyed by device, for example `gpu0`. It contains `median_clock_sm_mhz`, `min_clock_sm_mhz`, `median_clock_mem_mhz`, `max_temp_c`, `median_power_w`, `median_fan_pct`, `max_fan_pct` and `throttle_reasons`. Recorded GPU selections limit the summary to those GPUs. Otherwise, it matches names in the run's configured GPU mode to its saved hardware inventory where possible. If the GPU mode cannot be matched, it includes all sampled GPUs.
@@ -62,6 +64,18 @@ The `overall` leader is ranked by a balanced score (`score`: quality times speed
 ## Dashboards
 
 `GET /dashboards/tradeoff` accepts `host`, `gpu_mode`, `engine`, `bucket`, `since_days`, `sets`, `min_sets`, `max_prompt_tokens` and `thinking`. Each host result includes `points`, `unscored`, `frontier`, `cards`, `thinking`, `methods` by set and `other_versions`. Each point uses that machine’s quality and speed.
+
+`points`, `frontier` and `cards` continue to use direct quality scores. Directly scored members expose `quality_engines` for the engines that contributed to their score. Each `unscored` point groups speed runs by machine, model, quantisation, GPU setup and engine, with median `tps` and individual `members[].speed_runs`.
+
+An unscored point's `related_quality` has a `reason` and `sources` from the point's own machine, including when machines are pooled with `hosts`. The reasons are:
+
+- `other_gpu` for a qualifying alternate GPU setup on the same model, quantisation, test versions and thinking mode. It also has a linked `score`, `sets` and `runs` (the largest run count for any contributing set). The point has no direct `quality` field.
+- `other_version` or `other_thinking` for evidence on the same model and quantisation.
+- `insufficient_sets` for same-quantisation evidence with too few matching sets under the chart filters.
+- `other_quantisation` when only another quantisation of the model has eligible evidence.
+- `not_tested` when the machine has no eligible evidence for the model.
+
+A source entry represents one set result and carries `run_id`, `set_name`, `engine`, `gpu_mode`, `quantisation`, `thinking`, `method_id`, `question_count`, `percent` and `finished_at`.
 
 Other dashboard endpoints include `/dashboards/context-scaling?family=`, `/dashboards/hardware?family=`, `/dashboards/recommendations` and `/dashboards/stability?days=`.
 

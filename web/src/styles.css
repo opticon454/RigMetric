@@ -187,6 +187,7 @@ details.filterbox > summary::-webkit-details-marker { display: none; } details.f
 .sep { width: 1px; height: 22px; background: var(--line); margin: 0 6px; }
 .legend-row { display: flex; flex-wrap: wrap; gap: 0.5rem 1.5rem; align-items: center; margin-bottom: 0.5rem; font-size: 0.9rem; }
 .swatch { display: inline-block; width: 12px; height: 12px; border-radius: 50%; vertical-align: -1px; margin-right: 6px; } .frontier-sw { background: var(--good); } .other-sw { background: var(--dot); }
+.related-sw { width: 10px; height: 10px; border-radius: 0; background: var(--accent); transform: rotate(45deg); }
 .cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 1rem; margin-bottom: 1rem; } .cards .card { margin: 0; }
 .card-title { color: var(--muted); font-size: 0.8rem; text-transform: uppercase; letter-spacing: 0.04em; } .card-name { font-size: 1.15rem; font-weight: 600; margin: 4px 0; }
 .num-badge { display: inline-grid; place-items: center; width: 20px; height: 20px; border-radius: 50%; background: var(--text); color: var(--bg); font-size: 0.75rem; }
@@ -194,14 +195,18 @@ details.filterbox > summary::-webkit-details-marker { display: none; } details.f
 .grid { stroke: var(--line); stroke-width: 1; } .tick { fill: var(--muted); font-size: 12px; } .axis { fill: var(--muted); font-size: 13px; } .zone-label { fill: var(--bad); font-size: 12px; opacity: 0.8; }
 .slow-zone { fill: var(--zone); } .frontier { stroke: var(--good); stroke-width: 2; }
 .dot circle:first-child { fill: var(--dot); fill-opacity: 0.8; stroke: var(--panel); stroke-width: 1; cursor: pointer; } .dot.on-frontier circle:first-child { fill: var(--good); fill-opacity: 1; }
+.dot.related-score polygon { fill: var(--accent); stroke: var(--panel); stroke-width: 1; cursor: pointer; }
 .dot.unscored circle:first-child { fill: var(--panel); stroke: var(--dot); stroke-width: 2; }
-.dot:focus { outline: none; } .dot:hover circle:first-child { stroke: var(--text); stroke-width: 2; }
+.dot:focus { outline: none; } .dot:hover :is(circle, polygon):first-child { stroke: var(--text); stroke-width: 2; }
 .dot-focus-ring { fill: none; stroke: var(--text); stroke-width: 2; pointer-events: none; }
 .badge { fill: var(--text); } .badge-text { fill: var(--bg); font-size: 11px; font-weight: 700; }
 .dot.fresh circle:first-child { animation: pulse 1.6s ease-out 1; }
 @keyframes pulse { 0% { stroke: var(--accent); stroke-width: 12; stroke-opacity: 0.8; } 100% { stroke-width: 1; stroke-opacity: 0; } }
 @media (prefers-reduced-motion: reduce) { .dot.fresh circle:first-child { animation: none; stroke: var(--accent); stroke-width: 3; } }
 .tooltip { position: absolute; top: 8px; right: 8px; background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 8px 10px; font-size: 0.85rem; box-shadow: 0 2px 8px rgba(0, 0, 0, 0.18); pointer-events: none; }
+.tooltip.has-links { pointer-events: auto; max-height: 75%; overflow: auto; }
+.quality-cell { white-space: normal; min-width: 11rem; }
+.quality-sources { margin-top: 0.2rem; }
 .legend { list-style: none; display: flex; gap: 1rem; flex-wrap: wrap; padding: 0; margin: 0.25rem 0 0; font-size: 0.85rem; } .bar { fill: var(--c1); }
 .scroll { overflow-x: auto; container-type: inline-size; } table { border-collapse: collapse; width: 100%; font-size: 0.9rem; }
 th, td { padding: 6px 10px; border-bottom: 1px solid var(--line); text-align: left; white-space: nowrap; vertical-align: top; } th { font-weight: 600; color: var(--muted); } .r { text-align: right; font-variant-numeric: tabular-nums; }

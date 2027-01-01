@@ -194,7 +194,7 @@ export default function Recommendations() {
         <option value="off">Off</option><option value="on">On</option>
       </select></label>
       {methods.length > 0 && <p className="muted">Test versions in the tradeoff: {methods.map(([set, method], index) => <span key={set}>{index > 0 && ', '}{QUALITY_SETS[set] ?? set} <code title={method}>{method.slice(0, 8)}</code></span>)}</p>}
-      {tradeoff && tradeoff.other_versions > 0 && <p className="muted">{num(tradeoff.other_versions, 0)} results from other test versions are not shown.</p>}
+      {tradeoff && tradeoff.other_versions > 0 && <p className="muted">{num(tradeoff.other_versions, 0)} results from other test versions are excluded from chart scores.</p>}
       {tradeoffError && !tradeoffLoading ? <p className="error" role="alert">{tradeoffError}</p> :
         <TradeChart data={tradeoff ?? null} newKeys={known.current.size > 0 ? new Set([...keys].filter(k => !known.current.has(k))) : undefined} loading={tradeoffLoading || !tradeoff} />}
       <div className="scroll"><table><thead><tr><th>Task tag</th><th>Recommended (best all-round)</th><th>Best measured quality</th><th>Fastest</th><th className="r">Scored</th><th className="r">Unscored</th></tr></thead>

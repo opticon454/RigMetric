@@ -75,7 +75,10 @@ async def Get_Run(request: Request, run_id: str, raw: bool = False):
         outages = await (await conn.execute('SELECT id, started_at, ended_at, cycles FROM outages WHERE run_id = %s', (run_id,))).fetchall()
         job = await (await conn.execute('SELECT status FROM jobs WHERE id = %s', (run['job_id'],))).fetchone() if run['job_id'] else None
         run['job_status'] = job['status'] if job else None
-    return Json_Response({'run': run, 'stats': Get_RunStats(samples), 'samples': samples, 'quality': scores, 'host': host, 'outages': outages})
+        detail = {'run': run, 'stats': Get_RunStats(samples), 'samples': samples, 'quality': scores, 'host': host, 'outages': outages}
+        if run['kind'] == 'speed':
+            detail['related_quality'] = await dashboards.Get_RunQuality(conn, run)
+    return Json_Response(detail)
 
 
 async def Queue_JobCopy(request: Request, conn, source, target, cloud_confirmed=False):
@@ -395,10 +398,10 @@ async def Read_Recommendations(conn, host='', include_shared=False, gpu_mode='',
 
     if hosts:
         machines = await dashboards.Resolve_Selection(conn, hosts)
-        result = await Calculate(machines, lambda params: dashboards.Get_MergedTradeoff(conn, machines, params))
+        result = await Calculate(machines, lambda params: dashboards.Get_MergedTradeoff(conn, machines, params, include_related=False))
         return {'machines': machines, **result}
     return await dashboards.Group_QualityResults(conn, host, lambda host_id: Calculate(
-        [{'id': host_id}], lambda params: dashboards.Get_HostTradeoff(conn, host_id, params)))
+        [{'id': host_id}], lambda params: dashboards.Get_HostTradeoff(conn, host_id, params, include_related=False)))
 
 
 @router.get('/dashboards/reference-archive')

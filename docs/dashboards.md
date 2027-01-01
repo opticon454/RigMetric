@@ -2,9 +2,9 @@
 
 ## Quality against speed
 
-Each dot represents one or more speed runs for the same model and quantisation on one machine. Runs share a dot only if every pair differs by at most 5% of the lower value for both tokens per second and setup quality. The dot uses the median speed across its runs and the median quality across its GPU setups. Hover over or focus a dot to see each setup's own median speed, quality and run count.
+Each marker represents one or more speed runs for the same model and quantisation on one machine. Directly scored runs share a dot only if every pair differs by at most 5% of the lower value for both tokens per second and setup quality. The dot uses the median speed across its runs and the median quality across its GPU setups. Hover over or focus a dot to see each setup's own median speed, quality and run count.
 
-The Machine selector defaults to the machine with the most eligible quality results. The horizontal axis is tokens per second on a log scale and the vertical axis is quality. Dot size is the number of runs. The green line joins the plotted results nothing else equals or beats on both measures while improving at least one (the Pareto frontier), numbered from the fastest. The shaded area is slower than you can comfortably read (20 tokens per second by default).
+The Machine selector defaults to the machine with the most eligible quality results. The horizontal axis is tokens per second on a log scale and the vertical axis is quality. Dot size is the number of runs. The green line joins the best directly scored results (the Pareto frontier), numbered from the fastest. The shaded area is slower than you can comfortably read (20 tokens per second by default).
 
 - **Memory chips** filter by the memory the model used. GPUs with discrete memory count their VRAM; machines with unified memory report none and fall under unknown.
 - **Time chips** show all results or the last 30 days.
@@ -15,9 +15,13 @@ The Machine selector defaults to the machine with the most eligible quality resu
 
 ### What quality means here
 
-Quality is the mean percentage across the selected generated sets. Within each set, scores are averaged across eligible runs for the same model, quantisation and recorded GPU setup on the same machine. A setup needs scores on at least two sets by default. Speed runs without matching quality appear as individual hollow dots below the chart and under **Unscored results**.
+Quality is the mean percentage across the selected generated sets. Within each set, scores are averaged across eligible runs for the same model, quantisation and recorded GPU setup on the same machine. A setup needs scores on at least two sets by default. When the engines differ, the tooltip and table identify which engines produced the quality results.
 
 Each set uses one test version (`method_id`) in the selected thinking mode. The version with the most eligible results is used, with the newest result breaking a tie. Trade-off defaults to thinking off, as do the task recommendations and leaders. Invalid, unsupported and interrupted runs are excluded.
+
+A diamond shows related quality for the same model and quantisation on a different GPU setup on that machine. It uses the same test versions, thinking mode and minimum number of sets as a direct score. If several GPU setups qualify, the one with the most sets wins, with the newest result breaking a tie. The tooltip and table name the engine and GPU setup that produced the score. The frontier, quality rankings and cards use direct scores.
+
+Below the axis, one row shows results with related quality that could not be plotted, and another shows models with no eligible quality tests on that machine. Tests from another version, another thinking mode or another quantisation are linked for reference, along with any results that have too few matching sets. Repeated speed runs on the same GPU setup and engine share a marker with their median speed and run count. **Unscored results** gives the counts, reasons and run links. Each speed run report also links to eligible quality tests for its model and quantisation on its own machine.
 
 ## Standings and comparisons
 

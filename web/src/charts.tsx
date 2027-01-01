@@ -1,6 +1,7 @@
-import { useId, useMemo, useState } from 'react'
+import { useId, useMemo, useRef, useState } from 'react'
 import { num } from './format'
 import type { TradeoffPoint } from './api'
+import { Get_QualityEngineNote, Get_TradeQualityLabel, Show_QualitySources } from './components/Show-RelatedQuality'
 
 const W = 900, H = 460, M = { l: 54, r: 18, t: 18, b: 46 }
 
@@ -18,24 +19,37 @@ export function Scatter({ points, unscored = [], frontier, slowBelow = 20, newKe
   const [hoverKey, setHoverKey] = useState<string | null>(null)
   const [focusKey, setFocusKey] = useState<string | null>(null)
   const id = useId()
+  const tooltip = useRef<HTMLDivElement>(null)
   const all = [...points, ...unscored]
   const hover = all.find(p => pointKey(p) === hoverKey)
   const focused = all.find(p => pointKey(p) === focusKey)
-  const lane = unscored.length ? 44 : 0, bottom = H - M.b + lane   // speed-only models get their own row under the quality axis, never a zero score
+  const relatedKeys = new Set(unscored.filter(p => p.related_quality?.sources.length).map(pointKey))
+  const relatedCount = relatedKeys.size, untestedCount = unscored.length - relatedCount
+  const lanes = [
+    ...(relatedCount ? [{ label: 'Related quality available', count: relatedCount }] : []),
+    ...(untestedCount ? [{ label: 'No eligible quality tests', count: untestedCount }] : []),
+  ]
+  const lane = lanes.length * 44, bottom = H - M.b + lane
   const xs = all.map(p => p.tps)
   const xmin = Math.max(1, Math.min(5, ...(xs.length ? xs : [5])) * 0.9), xmax = Math.max(50, ...(xs.length ? xs : [50])) * 1.15
   const x = (v: number) => M.l + ((Math.log10(v) - Math.log10(xmin)) / (Math.log10(xmax) - Math.log10(xmin))) * (W - M.l - M.r)
   const y = (v: number) => M.t + (1 - v / 100) * (H - M.t - M.b)
-  const dotY = (p: TradeoffPoint) => p.quality === undefined ? H - M.b + 28 : y(p.quality)
+  const dotY = (p: TradeoffPoint) => {
+    const quality = p.quality ?? p.related_quality?.score
+    if (quality !== undefined) return y(quality)
+    return H - M.b + 30 + (relatedCount && !relatedKeys.has(pointKey(p)) ? 44 : 0)
+  }
   const maxRuns = Math.max(1, ...all.map(p => p.runs))
   const radius = (p: TradeoffPoint) => 4 + 9 * Math.sqrt(p.runs / maxRuns)
   const ticks = useMemo(() => logTicks(xmin, xmax), [xmin, xmax])
   const front = [...frontier].sort((a, b) => a.tps - b.tps)
   const rank = new Map(frontier.map(p => [pointKey(p), p.frontier_rank]))
   return (
-    <div className="chart-wrap">
+    <div className="chart-wrap" onMouseLeave={() => setHoverKey(focusKey)} onBlur={e => {
+      if (!e.currentTarget.contains(e.relatedTarget)) { setFocusKey(null); setHoverKey(null) }
+    }}>
       <svg viewBox={`0 0 ${W} ${H + lane}`} role="group" aria-labelledby={`${id}-t`} className="chart">
-        <title id={`${id}-t`}>Quality against speed. Each dot shows one run or a group of similar runs. Faster and better is towards the top right.</title>
+        <title id={`${id}-t`}>Quality against speed. Each marker shows one run or a group of speed runs. Faster and better is towards the top right.</title>
         {x(slowBelow) > M.l && <rect x={M.l} y={M.t} width={Math.min(x(slowBelow), W - M.r) - M.l} height={H - M.t - M.b} className="slow-zone" />}
         {[0, 20, 40, 60, 80, 100].map(v => <g key={v}><line x1={M.l} x2={W - M.r} y1={y(v)} y2={y(v)} className="grid" /><text x={M.l - 8} y={y(v) + 4} textAnchor="end" className="tick">{v}</text></g>)}
         {ticks.map(v => <g key={v}><line x1={x(v)} x2={x(v)} y1={M.t} y2={bottom} className="grid" /><text x={x(v)} y={bottom + 18} textAnchor="middle" className="tick">{v}</text></g>)}
@@ -43,19 +57,34 @@ export function Scatter({ points, unscored = [], frontier, slowBelow = 20, newKe
         <text transform={`translate(14 ${H / 2}) rotate(-90)`} textAnchor="middle" className="axis">quality</text>
         <text x={M.l + 8} y={H - M.b - 8} className="zone-label">below {slowBelow} tokens/s: slower than you read</text>
         {front.length > 1 && <polyline points={front.map(p => `${x(p.tps)},${y(p.quality ?? 0)}`).join(' ')} className="frontier" fill="none" />}
-        {lane > 0 && <><line x1={M.l} x2={W - M.r} y1={H - M.b + 4} y2={H - M.b + 4} className="grid" /><text x={M.l + 8} y={H - M.b + 16} className="zone-label">speed only, no quality score</text></>}
+        {lanes.map(({ label, count }, i) => {
+          const top = H - M.b + i * 44
+          return <g key={label}>
+            <line x1={M.l} x2={W - M.r} y1={top + 4} y2={top + 4} className="grid" />
+            <text x={M.l + 8} y={top + 16} className="tick">{label} ({count})</text>
+          </g>
+        })}
         {all.map(p => {
           const k = pointKey(p), r = rank.get(k)
+          const linked = p.related_quality?.reason === 'other_gpu', cx = x(p.tps), cy = dotY(p), size = radius(p)
           return (
             <g key={k} tabIndex={0} role="button" aria-haspopup={p.runs > 1 ? 'dialog' : undefined}
-              aria-label={`${p.family} ${p.quantisation}${p.host ? ` on ${p.host}` : ''}: ${p.members.map(m => m.gpus).join(', ')}, ${num(p.tps, 1)} tokens per second, ${p.quality === undefined ? 'no quality score' : `quality ${num(p.quality, 1)}`}, ${p.runs} speed ${p.runs === 1 ? 'run' : 'runs'}`}
-              onMouseEnter={() => setHoverKey(k)} onMouseLeave={() => setHoverKey(focusKey)}
-              onFocus={() => { setFocusKey(k); setHoverKey(k) }} onBlur={() => { setFocusKey(null); setHoverKey(null) }}
+              aria-label={`${p.family} ${p.quantisation}${p.host ? ` on ${p.host}` : ''}: ${p.members.map(m => m.gpus).join(', ')}, ${num(p.tps, 1)} tokens per second, ${Get_TradeQualityLabel(p)}, ${p.runs} speed ${p.runs === 1 ? 'run' : 'runs'}`}
+              aria-keyshortcuts={p.related_quality?.sources.length ? 'ArrowDown' : undefined}
+              onMouseEnter={() => setHoverKey(k)}
+              onFocus={() => { setFocusKey(k); setHoverKey(k) }}
               onClick={e => { e.currentTarget.focus(); onPick(p) }}
-              onKeyDown={e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); onPick(p) } }}
-              className={`dot ${r ? 'on-frontier' : ''} ${p.quality === undefined ? 'unscored' : ''} ${newKeys?.has(k) ? 'fresh' : ''}`}>
-              <circle cx={x(p.tps)} cy={dotY(p)} r={radius(p)} />
-              {r && <><circle cx={x(p.tps) + radius(p) + 4} cy={y(p.quality ?? 0) - radius(p) - 4} r={9} className="badge" /><text x={x(p.tps) + radius(p) + 4} y={y(p.quality ?? 0) - radius(p) - 1} textAnchor="middle" className="badge-text">{r}</text></>}
+              onKeyDown={e => {
+                if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); onPick(p) }
+                if (e.key === 'ArrowDown') {
+                  const link = tooltip.current?.querySelector('a')
+                  if (link) { e.preventDefault(); link.focus() }
+                }
+              }}
+              className={`dot ${r ? 'on-frontier' : ''} ${linked ? 'related-score' : p.quality === undefined ? 'unscored' : ''} ${newKeys?.has(k) ? 'fresh' : ''}`}>
+              {linked ? <polygon points={`${cx},${cy - size} ${cx + size},${cy} ${cx},${cy + size} ${cx - size},${cy}`} />
+                : <circle cx={cx} cy={cy} r={size} />}
+              {r && <><circle cx={cx + size + 4} cy={cy - size - 4} r={9} className="badge" /><text x={cx + size + 4} y={cy - size - 1} textAnchor="middle" className="badge-text">{r}</text></>}
             </g>
           )
         })}
@@ -63,11 +92,14 @@ export function Scatter({ points, unscored = [], frontier, slowBelow = 20, newKe
         {focused && <circle cx={x(focused.tps)} cy={dotY(focused)} r={radius(focused) + 2} className="dot-focus-ring" aria-hidden="true" />}
       </svg>
       {hover && (
-        <div className="tooltip" role="status">
+        <div ref={tooltip} className={`tooltip${hover.related_quality?.sources.length ? ' has-links' : ''}`} role="status">
           <strong>{hover.family} {hover.quantisation}{hover.host ? ` on ${hover.host}` : ''}</strong>
-          {hover.members.map(m => (
-            <div key={m.gpus}>{m.gpus}: {num(m.tps, 1)} tokens/s, {m.quality === undefined ? 'no quality score' : `quality ${num(m.quality, 1)}`}, {m.runs} speed {m.runs === 1 ? 'run' : 'runs'}</div>
-          ))}
+          {hover.members.map(m => {
+            const engineNote = Get_QualityEngineNote(m)
+            return <div key={m.gpus}>{m.gpus}: {num(m.tps, 1)} tokens/s{m.quality !== undefined && `, quality ${num(m.quality, 1)}`}, {m.runs} speed {m.runs === 1 ? 'run' : 'runs'}{engineNote && `, ${engineNote}`}</div>
+          })}
+          {hover.quality === undefined && <div>{Get_TradeQualityLabel(hover)}</div>}
+          {hover.related_quality && <Show_QualitySources sources={hover.related_quality.sources} />}
           {hover.bucket !== 'unknown' && <div>{hover.bucket === 'Cloud' ? 'Cloud' : `GPU memory: ${hover.bucket}`}</div>}
           {hover.tags.length > 0 && <div>{hover.tags.join(', ')}</div>}
         </div>

@@ -123,7 +123,9 @@ async def test_tradeoff_frontier_cards_and_unscored(client):
     data = (await client.get('/api/dashboards/tradeoff?host=H1')).json()
     mine = {p['quantisation']: p for p in data['points'] if p['family'] == fam}
     assert set(mine) == {'A', 'B', 'C', 'D'}
-    assert {p['quantisation'] for p in data['unscored'] if p['family'] == fam} == {'E', 'F'}
+    assert {p['quantisation']: p['related_quality']['reason'] for p in data['unscored'] if p['family'] == fam} == {
+        'E': 'other_quantisation', 'F': 'insufficient_sets',
+    }
     ranks = {p['quantisation']: p['frontier_rank'] for p in data['frontier'] if p['family'] == fam}
     assert 'C' not in ranks and set(ranks) >= {'A', 'B', 'D'}   # C is slower and worse than B
     assert mine['B']['bucket'] == '9-16 GB' and mine['D']['bucket'] == '33-64 GB'
@@ -312,10 +314,110 @@ async def test_tradeoff_groups_only_runs_within_five_percent_on_both_axes(client
         assert same_gpu_split['run_id'] == by_gpu['GPU A'][2]
         assert len({p['point_id'] for p in data['points']}) == 4
         assert [p['point_id'] for p in data['frontier']] == [merged['point_id'], quality_split['point_id']]
-        assert [p['run_id'] for p in data['unscored']] == by_gpu['GPU E']
+        linked, = data['unscored']
+        assert (linked['run_id'], linked['point_id'], linked['tps'], linked['runs']) == (by_gpu['GPU E'][1], by_gpu['GPU E'][0], 101.5, 2)
+        assert [r['id'] for r in linked['members'][0]['speed_runs']] == by_gpu['GPU E'][::-1]
+        assert linked['related_quality']['reason'] == 'other_gpu' and 'quality' not in linked
 
     recs = (await client.get('/api/dashboards/recommendations', params={'host': model['host']})).json()
     assert (recs['results'][0]['scored'], recs['results'][0]['unscored'], recs['overall']['contests']) == (1, 0, 0)
+
+
+async def test_tradeoff_links_only_the_best_eligible_quality_on_the_same_machine(client):
+    pool = client.app.state.pool
+    host, remote = 'related-test-machine', 'related-test-remote'
+    now = datetime.now(timezone.utc)
+    scores = {'reasoning': 84, 'tools': 84, 'coding': 84}
+
+    async def Add_Quality(family, gpu='GPU A', method='current', thinking='off', quant='Q4', values=None, **extra):
+        return str(await Add_TestRun(pool, kind='quality', family=family, quant=quant, gpu_mode=gpu,
+                                    scores=values or scores, summary={'method_id': method, 'thinking': thinking},
+                                    **({'host': host, 'engine': 'Quality engine'} | extra)))
+
+    for i in range(5):
+        await Add_Quality('reference', finished=now - timedelta(days=i))
+
+    families = ('direct', 'gpu', 'version', 'thinking', 'quant', 'missing', 'partial', 'split')
+    speeds = {family: str(await Add_TestRun(pool, host=host, family=family, gpu_mode='GPU A', tps=50 + i * 20, tags=('related-test',)))
+              for i, family in enumerate(families)}
+    await Add_Quality('direct')
+    await Add_Quality('gpu', gpu='GPU B', finished=now, values={'reasoning': 80, 'tools': 80})
+    await Add_Quality('gpu', gpu='GPU C', finished=now - timedelta(days=3))
+    chosen = await Add_Quality('GPU', gpu='GPU D', quant='q4', finished=now - timedelta(days=1),
+                               values={'reasoning': 80, 'tools': 98, 'coding': 98})
+    repeat = await Add_Quality('gpu', gpu='GPU D', finished=now - timedelta(days=2), values={'reasoning': 98})
+    prior = await Add_Quality('gpu', method='earlier')
+    await Add_Quality('gpu', thinking='on')
+    version = await Add_Quality('version', method='earlier')
+    await Add_Quality('version', thinking='on')
+    await Add_Quality('version', gpu='GPU B', values={'reasoning': 99})
+    thinking = await Add_Quality('thinking', method='thinking-method', thinking='on')
+    await Add_Quality('thinking', quant='Q8')
+    quants = [await Add_Quality('quant', quant=q) for q in ('Q6', 'Q8')]
+    await Add_Quality('missing', gpu='GPU D', host=remote)
+    await Add_TestRun(pool, host=remote, family='missing', gpu_mode='GPU D', tps=40)
+    await Add_Quality('missing', settings={'smoke': True})
+    await Add_Quality('missing', status='invalid')
+    partial = await Add_Quality('partial', values={'tools': 100})
+    await Add_Quality('split', gpu='GPU B', values={'tools': 100})
+    await Add_Quality('split', gpu='GPU C', values={'reasoning': 100})
+    await Add_TestRun(pool, host=host, family='partial', engine='Second engine', gpu_mode='GPU A', tps=75)
+
+    for params in ({'host': host}, {'hosts': f'{host},{remote}'}):
+        data = (await client.get('/api/dashboards/tradeoff', params=params)).json()
+        points = {p['family']: p for p in data['points']}
+        lower = {p['family']: p['related_quality'] for p in data['unscored']}
+        assert {name: result['reason'] for name, result in lower.items()} == {
+            'gpu': 'other_gpu', 'version': 'other_version', 'thinking': 'other_thinking', 'quant': 'other_quantisation',
+            'missing': 'not_tested', 'partial': 'insufficient_sets', 'split': 'insufficient_sets',
+        }
+        if 'hosts' in params:
+            assert points['missing']['host'] == remote
+        assert [p['runs'] for p in data['unscored'] if p['family'] == 'partial'] == [1, 1]
+        assert points['direct']['members'][0]['quality_engines'] == ['Quality engine']
+        assert {p['family'] for p in data['frontier']} == {'direct'}
+        assert all(c['point']['run_id'] != speeds['gpu'] for c in data['cards'])
+        assert all('quality' not in p and 'frontier_rank' not in p for p in data['unscored'])
+        linked = lower['gpu']
+        assert (linked['score'], linked['sets'], linked['runs']) == (95, 3, 2)
+        assert {s['run_id'] for s in linked['sources']} == {chosen, repeat}
+        assert {s['gpu_mode'] for s in linked['sources']} == {'GPU D'}
+        assert {s['method_id'] for s in linked['sources']} == {'current'}
+        assert {s['thinking'] for s in linked['sources']} == {'off'}
+        assert {s['run_id'] for s in lower['version']['sources']} == {version}
+        assert {s['run_id'] for s in lower['thinking']['sources']} == {thinking}
+        assert {s['run_id'] for s in lower['quant']['sources']} == set(quants)
+        assert {s['quantisation'] for s in lower['quant']['sources']} == {'Q6', 'Q8'}
+        assert {s['run_id'] for s in lower['partial']['sources']} == {partial}
+        assert not lower['missing']['sources']
+
+    selected = (await client.get('/api/dashboards/tradeoff', params={'host': host, 'family': 'gpu', 'gpu_mode': 'GPU A',
+                                                                     'engine': 'Momoe', 'min_sets': 4})).json()['unscored'][0]['related_quality']
+    assert selected['reason'] == 'other_version' and 'score' not in selected
+    assert {s['run_id'] for s in selected['sources']} == {prior}
+    filtered = (await client.get('/api/dashboards/tradeoff', params={'host': host, 'family': 'gpu', 'gpu_mode': 'GPU A',
+                                                                     'engine': 'Momoe'})).json()['unscored'][0]['related_quality']
+    assert filtered['score'] == 95
+
+    recs = (await client.get('/api/dashboards/recommendations', params={'host': host})).json()
+    assert recs['leaders']['quality']['point']['run_id'] == speeds['direct']
+    task = next(r for r in recs['results'] if r['tag'] == 'related-test')
+    assert task['best_quality']['run_id'] == speeds['direct']
+    assert task['recommended']['run_id'] == speeds['direct']
+
+    response = await client.get(f"/api/runs/{speeds['gpu']}")
+    assert response.status_code == 200
+    related = response.json()['related_quality']
+    assert related[0] == {
+        'run_id': chosen, 'set_name': 'coding', 'engine': 'Quality engine', 'gpu_mode': 'GPU D',
+        'quantisation': 'q4', 'thinking': 'off', 'method_id': 'current', 'question_count': 100,
+        'percent': 98, 'finished_at': (now - timedelta(days=1)).isoformat(), 'differences': ['engine', 'GPU setup'],
+    }
+    assert next(s for s in related if s['run_id'] == prior)['differences'] == ['engine', 'test version']
+    assert {s['gpu_mode'] for s in related} == {'GPU A', 'GPU B', 'GPU C', 'GPU D'}
+    for family in ('missing', 'quant'):
+        assert (await client.get(f'/api/runs/{speeds[family]}')).json()['related_quality'] == []
+    assert 'related_quality' not in (await client.get(f'/api/runs/{chosen}')).json()
 
 
 async def test_recommendations_show_quality_led_and_speed_led_leaders_that_follow_their_rules(client):

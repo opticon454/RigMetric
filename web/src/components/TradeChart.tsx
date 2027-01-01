@@ -4,18 +4,20 @@ import { Scatter, pointKey } from '../charts'
 import TagChips from '../components/TagChips'
 import { num, when } from '../format'
 import type { Tradeoff, TradeoffPoint } from '../api'
+import { Get_TradeQualityLabel, Show_QualitySources } from './Show-RelatedQuality'
 
-function TradeTable({ data, onPick }: { data: Tradeoff; onPick: (p: TradeoffPoint) => void }) {
-  const points = [...data.points, ...data.unscored]
+function TradeTable({ points, onPick, caption, ranked = false }: {
+  points: TradeoffPoint[]; onPick: (p: TradeoffPoint) => void; caption: string; ranked?: boolean
+}) {
   const pooled = points.some(p => p.host)
   return (
     <div className="scroll">
-      <table><caption className="sr">Models by speed and quality</caption>
-        <thead><tr><th>Rank</th><th>Model</th><th>Quantisation</th>{pooled && <th>Machine</th>}<th>GPU setup</th><th className="r">Tokens/s</th><th className="r">Quality</th><th className="r">Runs</th><th>Memory</th></tr></thead>
+      <table><caption className="sr">{caption}</caption>
+        <thead><tr>{ranked && <th>Rank</th>}<th>Model</th><th>Quantisation</th>{pooled && <th>Machine</th>}<th>GPU setup</th><th className="r">Tokens/s</th><th>Quality</th><th className="r">Runs</th><th>Memory</th></tr></thead>
         <tbody>{points.map(p => <tr key={pointKey(p)}>
-          <td>{p.frontier_rank ?? ''}</td><td>{p.family}<TagChips tags={p.tags} /></td><td>{p.quantisation}</td>{pooled && <td>{p.host}</td>}
+          {ranked && <td>{p.frontier_rank ?? ''}</td>}<td>{p.family}<TagChips tags={p.tags} /></td><td>{p.quantisation}</td>{pooled && <td>{p.host}</td>}
           <td>{p.members.map(m => <div key={m.gpus}>{m.gpus}</div>)}</td><td className="r">{num(p.tps, 1)}</td>
-          <td className="r">{p.quality === undefined ? 'not tested' : num(p.quality, 1)}</td>
+          <td className="quality-cell">{Get_TradeQualityLabel(p)}{p.related_quality && <Show_QualitySources sources={p.related_quality.sources} />}</td>
           <td className="r">{p.runs > 1
             ? <button type="button" className="link" aria-haspopup="dialog" onClick={e => { e.currentTarget.focus(); onPick(p) }}>View {p.runs} runs</button>
             : <Link to={`/runs/${p.run_id}`}>View run</Link>}</td>
@@ -50,7 +52,7 @@ function TradeRunsDialog({ point, onClose }: { point: TradeoffPoint; onClose: ()
               <td><Link to={`/runs/${run.id}`}>
                 {run.engine ? `${run.engine} · ` : ''}{when(run.finished_at)} · {run.id.slice(0, 8)}
               </Link></td>
-              <td className="r">{num(run.tps, 1)}</td><td className="r">{member.quality === undefined ? 'not tested' : num(member.quality, 1)}</td>
+              <td className="r">{num(run.tps, 1)}</td><td className="r">{member.quality === undefined ? 'No direct score' : num(member.quality, 1)}</td>
             </tr>
           )))}</tbody>
         </table>
@@ -69,23 +71,34 @@ export function TradeChart({ data, newKeys, loading }: { data: Tradeoff | null; 
   }
   if (loading && !data) return <p>Loading.</p>
   if (!data) return null
+  const linked = data.unscored.filter(p => p.related_quality?.reason === 'other_gpu')
+  const unscored = data.unscored.filter(p => p.related_quality?.reason !== 'other_gpu')
+  const related = unscored.filter(p => p.related_quality?.sources.length)
+  const untested = unscored.filter(p => !p.related_quality?.sources.length)
+  const plotted = [...data.points, ...linked]
   return (
     <div>
       <div className="panel">
         {[...data.points, ...data.unscored].some(p => p.cloud) && <p className="notice-box">Cloud speed includes network latency and provider load. Cloud results measure endpoint service, rather than host hardware.</p>}
         <div className="legend-row">
-          <span><i className="swatch frontier-sw" /> Best trade-off: nothing else shown is both faster and better</span>
-          <span><i className="swatch other-sw" /> Other results, dot size is the number of runs</span>
+          <span><i className="swatch frontier-sw" /> Best trade-off among directly scored results</span>
+          <span><i className="swatch other-sw" /> Other direct scores, dot size is the number of runs</span>
+          {linked.length > 0 && <span><i className="swatch related-sw" /> Related quality from another GPU setup</span>}
           <button type="button" className="link" onClick={() => setTable(t => !t)} aria-pressed={table}>{table ? 'Show as chart' : 'Show as table'}</button>
         </div>
-        {table ? <TradeTable data={data} onPick={pick} /> : data.points.length + data.unscored.length ? <Scatter points={data.points} unscored={data.unscored} frontier={data.frontier} newKeys={newKeys} onPick={pick} /> : <p>No model has a speed result for this filter.</p>}
+        {table ? <TradeTable points={[...plotted, ...unscored]} onPick={pick} caption="Models by speed and quality" ranked />
+          : plotted.length + unscored.length ? <Scatter points={plotted} unscored={unscored} frontier={data.frontier} newKeys={newKeys} onPick={pick} />
+            : <p>No model has a speed result for this filter.</p>}
       </div>
       {selected && <TradeRunsDialog point={selected} onClose={() => setSelected(null)} />}
-      <p className="muted">{data.footnote} Setup quality is the mean percent over {data.sets.join(', ')} (at least {data.min_sets ?? 2} sets). Hollow dots below the chart show speed results without a matching quality score.</p>
-      {data.unscored.length > 0 && (
-        <details><summary>Unscored results ({data.unscored.length})</summary>
-          <div className="scroll"><table><thead><tr><th>Model</th><th>Quantisation</th>{data.unscored.some(p => p.host) && <th>Machine</th>}<th>GPU setup</th><th className="r">Tokens/s</th><th className="r">Runs</th><th>Memory</th></tr></thead>
-            <tbody>{data.unscored.map(p => <tr key={pointKey(p)}><td>{p.family}<TagChips tags={p.tags} /></td><td>{p.quantisation}</td>{p.host && <td>{p.host}</td>}<td>{p.members.map(m => m.gpus).join(', ')}</td><td className="r">{num(p.tps, 1)}</td><td className="r">{p.runs}</td><td>{p.bucket}</td></tr>)}</tbody></table></div>
+      <p className="muted">{data.footnote} Setup quality is the mean percent over {data.sets.join(', ')} (at least {data.min_sets ?? 2} sets).</p>
+      {unscored.length > 0 && (
+        <details>
+          <summary>Unscored results ({unscored.length})</summary>
+          <h3>Related quality available ({related.length})</h3>
+          {related.length > 0 && <TradeTable points={related} onPick={pick} caption="Unscored results with related quality" />}
+          <h3>Never quality tested on this machine ({untested.length})</h3>
+          {untested.length > 0 && <TradeTable points={untested} onPick={pick} caption="Unscored results without eligible quality tests" />}
         </details>
       )}
     </div>
