@@ -1,3 +1,8 @@
+## 20270102-0456
+
+- Grade the final reply after an end-of-thinking marker and detect reasoning before it.
+- Preview, apply and reverse archived marking corrections, retaining the original result and reporting clipped or unreproducible evidence.
+
 ## 20270101-2019
 
 - Link same-machine quality tests to speed runs, show related GPU scores with their source, and group repeated unscored runs.

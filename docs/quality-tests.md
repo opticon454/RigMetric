@@ -34,7 +34,7 @@ The default `off` mode requests greedy decoding with seed `20261127`. Thinking `
 
 ## Scoring and validity
 
-The score is correct answers divided by answered questions, with a 95% Wilson interval. Failed requests and sandbox infrastructure errors are reported separately. A leading `<think>` block is removed before grading. A non-empty block, a reasoning field or a raw analysis channel counts as reasoning.
+The score is correct answers divided by answered questions, with a 95% Wilson interval. Failed requests and sandbox infrastructure errors are reported separately. A leading `<think>` block is removed before grading. The grader also reads the text after an unmatched `</think>`, a North end-of-thinking marker or a marked analysis-to-final channel transition. Text before the closing marker counts as reasoning. An empty or stray leading closing marker does not count as reasoning. Runs whose marking or reasoning detection changes use a separate method ID.
 
 An interrupted live run reports the questions attempted and answered, with the requested set size recorded separately when available. The partial run has no percentage score.
 
@@ -58,6 +58,21 @@ docker compose -f deploy/docker-compose.yml exec -T server python -m app.Invoke_
 ```
 
 Review the dry-run JSON and pass `--apply` to write the results in one transaction. Run the command again after older agents finish their active jobs to pick up late results. Use `--include-compatible-development` on the method command for pre-release development results with the matching questions, request template and per-question grader. Originals are retained under `summary.quality_rescore` on the same run ID. The sample's `original_correct` records any changed per-question grade. The report identifies runs with missing or inconsistent evidence for follow-up.
+
+### Correct archived scores
+
+Build the archive replayer from the agent source. From the server folder, run the correction against the configured database.
+
+```bash
+cd agent
+go build -o /path/to/Get-QualityReplay ./cmd/Get-QualityReplay
+cd ../server
+python -m app.Invoke_QualityRescore --thinking-markers --replayer /path/to/Get-QualityReplay
+```
+
+The command previews the old and proposed scores for each run by default. Add `--apply` to save them. The run retains the original score, method, status and the reason for the correction. Use `--revert` to preview restoring those scores and `--revert --apply` to restore them. Repeat `--run-id` to limit either operation.
+
+The replayer verifies the saved question hash. It marks archived generated text and tool tests using the agent's existing graders. Set `--dataset-cache` to an existing cache of the pinned datasets for MMLU-Pro or IFEval. For IFEval, also set `--ifeval-python` to a trusted Python environment with the official IFEval scorer, its dependencies and tokenizer data from the grader image. The replayer uses the local dataset cache without downloading questions. It leaves code tests, redacted tests and unreproducible scores alone, and lists clipped replies whose marks it skipped. A partial correction uses its own method ID. When clipped text makes the MMLU-Pro guess sequence uncertain, the original score is kept.
 
 ## The sandbox
 
