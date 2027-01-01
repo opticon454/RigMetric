@@ -62,3 +62,63 @@ async def test_rescore_updates_comparisons_and_preserves_records(database_url):
             conn.commit()
             assert await Get_Answers(reader, run) == {0: True, 1: False, 2: False}
         conn.execute('DELETE FROM runs WHERE id = ANY(%s)', ([run, missing, rejected],))
+
+
+def test_marker_rescore_preview_apply_and_revert(database_url):
+    from app.Invoke_QualityRescore import Invoke_MarkerRescore
+
+    calls = []
+
+    def Replay(request):
+        calls.append(request['set'])
+        return {'outcome': 'rescored', 'clipped': [2], 'skipped': [2], 'changes': [
+            {'seq': 0, 'correct': True, 'unreadable': False, 'reasoning': False},
+            {'seq': 1, 'correct': False, 'unreadable': True, 'reasoning': True},
+        ]}
+
+    original = {'method_id': 'before', 'thinking': 'off', 'answered': 3, 'correct': 0, 'unreadable': 3, 'reasoning': 0,
+                'validity': {'status': 'complete'}}
+    with psycopg.connect(database_url, row_factory=dict_row) as conn:
+        ids = []
+        for test in ('needle', 'coding', 'gpqa'):
+            row = conn.execute("""INSERT INTO runs (kind, status, settings, summary)
+                VALUES ('quality', 'complete', %s, %s) RETURNING id""",
+                (Jsonb({'set': test}), Jsonb(original))).fetchone()
+            ids.append(str(row['id']))
+            conn.execute('INSERT INTO quality_scores VALUES (%s, %s, 0, 3, 0, %s)',
+                         (row['id'], test, Jsonb({'questions_sha256': 'pinned'})))
+            for seq, response in enumerate(('</think>7086106', 'Reasoning</think>', '</think>' + 'a' * 1492)):
+                conn.execute("INSERT INTO samples (run_id, seq, phase, ok, extra) VALUES (%s, %s, 'measured', true, %s)",
+                             (row['id'], seq, Jsonb({'response': response, 'finish_reason': 'stop',
+                                                    'correct': False, 'unreadable': True, 'reasoning': False})))
+
+        def Read():
+            return conn.execute('SELECT status, summary FROM runs WHERE id = %s', (ids[0],)).fetchone()
+
+        preview = Invoke_MarkerRescore(conn, Replay, ids=ids)
+        assert preview['outcomes'] == {'rescored': 1, 'set_cannot_be_reproduced': 2}
+        rescue = next(r for r in preview['runs'] if r['set'] == 'needle')
+        assert (rescue['old_correct'], rescue['new_correct'], rescue['new_status'], rescue['skipped']) == (0, 1, 'unsupported', [2])
+        assert calls == ['needle']
+        assert Read() == {'status': 'complete', 'summary': original}
+
+        Invoke_MarkerRescore(conn, Replay, apply=True, ids=ids)
+        corrected = Read()
+        assert corrected['status'] == 'unsupported'
+        assert corrected['summary']['method_id'] == 'before'
+        provenance = corrected['summary']['thinking_marker_rescore']
+        assert provenance['score']['correct'] == 0 and provenance['reason']
+        assert Invoke_MarkerRescore(conn, Replay, ids=ids)['outcomes']['already_corrected'] == 1
+        assert Invoke_MarkerRescore(conn, revert=True, ids=ids)['runs'][0]['new_correct'] == 0
+        assert Read() == corrected
+
+        Invoke_MarkerRescore(conn, revert=True, apply=True, ids=ids)
+        restored = Read()
+        assert restored['status'] == 'complete'
+        assert {k: restored['summary'][k] for k in original} == original
+        assert restored['summary']['thinking_marker_rescore']['reverted']
+        scores = conn.execute('SELECT correct, percent FROM quality_scores WHERE run_id = %s', (ids[0],)).fetchone()
+        assert scores == {'correct': 0, 'percent': 0}
+        assert conn.execute("SELECT count(*) AS n FROM samples WHERE run_id = %s AND extra->>'correct' = 'true'",
+                            (ids[0],)).fetchone()['n'] == 0
+        conn.execute('DELETE FROM runs WHERE id = ANY(%s::uuid[])', (ids,))

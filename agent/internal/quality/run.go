@@ -28,7 +28,7 @@ type Record struct {
 	PromptTokens int
 	OutputTokens int
 	LatencyMs    float64
-	Response     string // first 1500 characters, for reviewing failures
+	Response     string // first 1500 bytes, for reviewing failures
 	ToolCalls    []ToolCall
 	Meta         map[string]interface{}
 }
@@ -136,10 +136,7 @@ func Run(ctx context.Context, set Set, qs []Question, thinking bool, c engine.Mo
 			res.Metrics[name] = Measure{existing[0] + measure[0], existing[1] + measure[1]}
 		}
 		if set.Name == "mmlupro" && rec.Unreadable {
-			q := qs[rec.Index]
-			if n, ok := q.Meta["choices"].(int); ok && n > 0 && n <= len(choiceLetters) {
-				rec.Correct = q.Reference == string(choiceLetters[mmluGuesses.RandBelow(n)])
-			}
+			rec.Correct = guessMMLU(qs[rec.Index], mmluGuesses)
 		}
 		if rec.Correct {
 			res.Correct++
@@ -195,14 +192,7 @@ func Run(ctx context.Context, set Set, qs []Question, thinking bool, c engine.Mo
 		go func(q Question, rec Record, reply Reply) {
 			defer wg.Done()
 			defer func() { <-slots }()
-			var score Score
-			var err error
-			if set.Score != nil {
-				score, err = set.Score(ctx, g, q, reply)
-			} else {
-				score.Correct, err = set.Grade(ctx, g, q, reply)
-				score.Readable = set.Readable == nil || score.Correct || set.Readable(reply)
-			}
+			score, err := gradeReply(ctx, set, g, q, reply, rec.Finish)
 			if err != nil {
 				rec.OK, rec.Error = false, err.Error()
 			}
@@ -210,12 +200,6 @@ func Run(ctx context.Context, set Set, qs []Question, thinking bool, c engine.Mo
 			rec.Unreadable = err == nil && !score.Readable
 			if err == nil {
 				rec.Metrics = score.Metrics
-				if rec.Finish == "length" || rec.Unreadable {
-					rec.Correct = false
-					for name, measure := range rec.Metrics {
-						rec.Metrics[name] = Measure{0, measure[1]}
-					}
-				}
 			}
 			finish(rec)
 		}(q, rec, Reply{Text: Answer(comp.Text), ToolCalls: comp.ToolCalls})
@@ -226,6 +210,29 @@ func Run(ctx context.Context, set Set, qs []Question, thinking bool, c engine.Mo
 	res.CI95 = Wilson(res.Correct, res.Answered())
 	res.Questions = QuestionsHash(qs)
 	return res
+}
+
+func gradeReply(ctx context.Context, set Set, g Grader, q Question, reply Reply, finish string) (Score, error) {
+	var score Score
+	var err error
+	if set.Score != nil {
+		score, err = set.Score(ctx, g, q, reply)
+	} else {
+		score.Correct, err = set.Grade(ctx, g, q, reply)
+		score.Readable = set.Readable == nil || score.Correct || set.Readable(reply)
+	}
+	if err == nil && (finish == "length" || !score.Readable) {
+		score.Correct = false
+		for name, measure := range score.Metrics {
+			score.Metrics[name] = Measure{0, measure[1]}
+		}
+	}
+	return score, err
+}
+
+func guessMMLU(q Question, guesses *PyRandom) bool {
+	n, ok := q.Meta["choices"].(int)
+	return ok && n > 0 && n <= len(choiceLetters) && q.Reference == string(choiceLetters[guesses.RandBelow(n)])
 }
 
 // Template is the set's request template for a thinking mode.

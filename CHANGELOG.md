@@ -1,3 +1,8 @@
+## 20270102-0550
+
+- Grade the final reply after an end-of-thinking marker and detect reasoning before it.
+- Preview, apply and reverse archived marking corrections, retaining the original result and reporting clipped or unreproducible evidence. Corrected runs stay comparable with the same test version.
+
 ## 20270102-0535
 
 - Rank on the test version most setups share, so a few longer finalist runs no longer leave the other setups unranked.

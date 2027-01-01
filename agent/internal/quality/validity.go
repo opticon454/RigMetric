@@ -31,14 +31,45 @@ var thinkBlock = regexp.MustCompile(`(?s)<think>(.*?)(</think>|$)`)
 // leadingThink is a <think> block at the start of a reply, closed or cut off.
 var leadingThink = regexp.MustCompile(`^\s*<think>(?s:.*?)(?:</think>|$)`)
 
-// Answer is the part of a reply a grader reads: without a leading <think> block, which engines that do not split reasoning out
-// (reasoning format none) leave in the content, even empty. Whether it held reasoning is judged separately by Reasoned.
-func Answer(content string) string {
+func legacyAnswer(content string) string {
 	return strings.TrimLeft(leadingThink.ReplaceAllString(content, ""), " \t\r\n")
 }
 
-// Reasoned reports whether a reply carries reasoning: text in a reasoning field, a non-empty <think> block, or a raw analysis channel.
+// splitThinking handles templates whose opening token stayed in the prompt.
+func splitThinking(content string) (answer, reasoning string, found bool) {
+	answer = legacyAnswer(content)
+	before, after, present := strings.Cut(answer, "</think>")
+	if present && !strings.Contains(before, "<think>") {
+		return strings.TrimLeft(after, " \t\r\n"), before, true
+	}
+	if before, after, present = strings.Cut(answer, "<|END_THINKING|>"); present {
+		before = strings.TrimPrefix(before, "<|START_THINKING|>")
+		after = strings.TrimLeft(after, " \t\r\n")
+		after = strings.TrimPrefix(after, "<|START_TEXT|>")
+		after = strings.TrimSuffix(strings.TrimRight(after, " \t\r\n"), "<|END_TEXT|>")
+		return strings.TrimLeft(after, " \t\r\n"), before, true
+	}
+	if strings.HasPrefix(answer, "<|channel|>analysis") {
+		if before, after, present = strings.Cut(answer, "<|channel|>final<|message|>"); present {
+			return strings.TrimLeft(after, " \t\r\n"), before, true
+		}
+	}
+	return answer, "", false
+}
+
+// Answer returns the final text the grader reads.
+func Answer(content string) string {
+	answer, _, _ := splitThinking(content)
+	return answer
+}
+
+// Reasoned reports whether a reply contains reasoning, including before an unmatched closing tag.
 func Reasoned(content, reasoning string) bool {
+	_, inline, _ := splitThinking(content)
+	return strings.TrimSpace(inline) != "" || legacyReasoned(content, reasoning)
+}
+
+func legacyReasoned(content, reasoning string) bool {
 	if strings.TrimSpace(reasoning) != "" || strings.Contains(content, "<|channel|>analysis") {
 		return true
 	}

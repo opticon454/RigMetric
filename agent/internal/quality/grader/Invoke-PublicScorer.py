@@ -63,13 +63,17 @@ def score_evalplus(dataset, task, response):
     return plus, {"base_pass_at_1": [int(passed["base"]), 1], "plus_pass_at_1": [int(plus), 1]}, readable
 
 
-payload = json.load(sys.stdin)
-name, task, response = payload["name"], payload["task"], payload["response"]
-if isinstance(task, str):
-    task = json.loads(task)
-if name == "ifeval":
-    correct, metrics = score_ifeval(task, response)
-    readable = bool(response.strip())
-else:
-    correct, metrics, readable = score_evalplus("mbpp" if name == "mbppplus" else "humaneval", task, response)
-print(json.dumps({"correct": correct, "metrics": metrics, "readable": readable}))
+def score_payload(payload):
+    name, task, response = payload["name"], payload["task"], payload["response"]
+    if isinstance(task, str):
+        task = json.loads(task)
+    if name == "ifeval":
+        correct, metrics = score_ifeval(task, response)
+        readable = bool(response.strip())
+    else:
+        correct, metrics, readable = score_evalplus("mbpp" if name == "mbppplus" else "humaneval", task, response)
+    return {"correct": correct, "metrics": metrics, "readable": readable}
+
+
+if __name__ == "__main__":
+    print(json.dumps(score_payload(json.load(sys.stdin))))
