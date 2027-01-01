@@ -227,15 +227,9 @@ func (r *Runner) quality(ctx context.Context, jobID string, e config.Engine, nam
 		status, reasons = quality.Verdict(res)
 	}
 	method := quality.MethodID(name, res.Questions, quality.TemplateHash(tpl), revision...)
-	if res.ThinkingMarkers {
-		method = quality.ThinkingMarkerMethod(method)
-	}
 	counts := Message{"correct": res.Correct, "total": res.Total, "answered": res.Answered(), "errors": res.Errors, "truncated": res.Truncated,
 		"reasoning": res.Reasoning, "unreadable": res.Unreadable, "seconds": res.Seconds, "method_id": method, "thinking": settings["thinking"], "public": res.Public}
 	summary := Message{"validity": Message{"status": status, "reasons": reasons}}
-	if res.ThinkingMarkers {
-		summary["thinking_marker_method"] = true
-	}
 	extra := Message{"ci95": res.CI95, "questions_sha256": res.Questions, "template_sha256": quality.TemplateHash(tpl)}
 	if name == "bfcl" {
 		delete(extra, "ci95")

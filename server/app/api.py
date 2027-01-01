@@ -14,8 +14,11 @@ from croniter import croniter
 from fastapi import APIRouter, Body, Depends, HTTPException, Query, Request
 from fastapi.responses import JSONResponse, Response, StreamingResponse
 from psycopg.types.json import Jsonb
+from pydantic import BaseModel, ConfigDict, Field
 
 from . import compare, dashboards, queries
+from .Get_RunIdentity import (Get_GpuKey, Get_SetupKey, Get_SpeedProtocol, Get_TypicalRun, Group_SpeedRuns,
+                              Is_OperationalTag, Is_ShortSpeed)
 from .engine_keys import Remove_HostKeys
 from .discovery_settings import Push_Discovery
 from .cloud_runs import Validate_CloudQueue
@@ -60,25 +63,76 @@ async def Get_Runs(request: Request, limit: int = 100, offset: int = 0):
     return Json_Response({'total': total, 'runs': rows})
 
 
+def Get_ResultStats(run, scores, samples):
+    measured = [s for s in samples if s['phase'] == 'measured']
+    counts = {'sample_count': len(measured), 'successful_samples': sum(s['ok'] for s in measured)}
+    scores = queries.Set_ResultFields(run, scores, counts)
+    stats = Get_RunStats(measured if queries.Has_Result(run) or run['status'] == 'running' else [])
+    return stats, scores
+
+
+async def Read_RunDetail(conn, run_id, raw=False):
+    run = await (await conn.execute(f'SELECT *, {queries.TEST_EXPR} AS test FROM runs WHERE id = %s', (run_id,))).fetchone()
+    if run is None:
+        raise HTTPException(404, 'run not found')
+    if not raw:
+        run.pop('raw', None)
+    run['telemetry_summary'] = await Get_TelemetrySummary(conn, run_id)
+    samples = await (await conn.execute('SELECT * FROM samples WHERE run_id = %s ORDER BY phase, seq', (run_id,))).fetchall()
+    scores = await (await conn.execute(queries.SCORES_SQL, (run_id,))).fetchall()
+    stats, scores = Get_ResultStats(run, scores, samples)
+    host = await (await conn.execute('SELECT name, os, arch, hardware FROM hosts WHERE id = %s', (run['host_id'],))).fetchone() if run['host_id'] else None
+    outages = await (await conn.execute('SELECT id, started_at, ended_at, cycles FROM outages WHERE run_id = %s', (run_id,))).fetchall()
+    job = await (await conn.execute('SELECT status FROM jobs WHERE id = %s', (run['job_id'],))).fetchone() if run['job_id'] else None
+    run['job_status'] = job['status'] if job else None
+    if not queries.Has_Result(run) and run['status'] != 'running':
+        for sample in samples:
+            sample.update(decode_tps=None, prefill_tps=None)
+    detail = {'run': run, 'stats': stats, 'samples': samples, 'quality': scores, 'host': host, 'outages': outages}
+    if run['kind'] == 'speed':
+        detail['related_quality'], detail['related_quality_reason'] = await dashboards.Get_RunQuality(conn, run)
+    return detail
+
+
 @router.get('/runs/{run_id}')
 async def Get_Run(request: Request, run_id: str, raw: bool = False):
     async with request.app.state.pool.connection() as conn:
-        run = await (await conn.execute('SELECT * FROM runs WHERE id = %s', (run_id,))).fetchone()
-        if run is None:
-            raise HTTPException(404, 'run not found')
-        if not raw:
-            run.pop('raw', None)
-        run['telemetry_summary'] = await Get_TelemetrySummary(conn, run_id)
-        samples = await (await conn.execute('SELECT * FROM samples WHERE run_id = %s ORDER BY phase, seq', (run_id,))).fetchall()
-        scores = await (await conn.execute('SELECT set_name, correct, total, percent, extra FROM quality_scores WHERE run_id = %s ORDER BY set_name', (run_id,))).fetchall()
-        host = await (await conn.execute('SELECT name, os, arch, hardware FROM hosts WHERE id = %s', (run['host_id'],))).fetchone() if run['host_id'] else None
-        outages = await (await conn.execute('SELECT id, started_at, ended_at, cycles FROM outages WHERE run_id = %s', (run_id,))).fetchall()
-        job = await (await conn.execute('SELECT status FROM jobs WHERE id = %s', (run['job_id'],))).fetchone() if run['job_id'] else None
-        run['job_status'] = job['status'] if job else None
-        detail = {'run': run, 'stats': Get_RunStats(samples), 'samples': samples, 'quality': scores, 'host': host, 'outages': outages}
-        if run['kind'] == 'speed':
-            detail['related_quality'] = await dashboards.Get_RunQuality(conn, run)
-    return Json_Response(detail)
+        return Json_Response(await Read_RunDetail(conn, run_id, raw))
+
+
+class RunAnnotation(BaseModel):
+    model_config = ConfigDict(extra='forbid')
+    id: UUID
+    exclusion_reason: str | None = Field(default=None, max_length=2000)
+    note: str | None = Field(default=None, max_length=2000)
+
+
+@router.patch('/runs/annotations')
+async def Set_RunAnnotations(request: Request, updates: list[RunAnnotation] = Body(min_length=1, max_length=1000),
+                             principal=Depends(Require_Role('admin'))):
+    ids = {entry.id for entry in updates}
+    if len(ids) != len(updates):
+        raise HTTPException(422, 'each run may appear once')
+    changes = {entry.id: {k: (v.strip() or None) if v else None
+                          for k, v in entry.model_dump(exclude_unset=True, exclude={'id'}).items()} for entry in updates}
+    if not all(changes.values()):
+        raise HTTPException(422, 'supply an exclusion reason or note')
+    async with request.app.state.pool.connection() as conn, conn.transaction():
+        rows = await (await conn.execute(
+            'SELECT id, exclusion_reason, note FROM runs WHERE id = ANY(%s) ORDER BY id FOR UPDATE', (list(ids),))).fetchall()
+        if len(rows) != len(ids):
+            raise HTTPException(404, 'one or more runs were not found')
+        updated = []
+        for row in rows:
+            fields = changes[row['id']]
+            before = {field: row[field] for field in fields}
+            updated.append({**row, **fields})
+            if before == fields:
+                continue
+            await conn.execute('UPDATE runs SET exclusion_reason = %s, note = %s WHERE id = %s',
+                               (updated[-1]['exclusion_reason'], updated[-1]['note'], row['id']))
+            await Write_Audit(conn, principal, 'run.annotations', str(row['id']), {'before': before, 'after': fields}, Get_ClientIp(request))
+    return Json_Response({'runs': updated})
 
 
 async def Queue_JobCopy(request: Request, conn, source, target, cloud_confirmed=False):
@@ -162,7 +216,8 @@ async def Read_Comparison(conn, run_ids, host=''):
             "SELECT set_name, correct, total, percent, extra->'truncated' AS truncated, extra->'unreadable' AS unreadable, extra FROM quality_scores WHERE run_id = %s",
             (run_id,))).fetchall()
         run['telemetry_summary'] = await Get_TelemetrySummary(conn, run_id)
-        out.append({'run': run, 'stats': Get_RunStats(samples), 'quality': scores})
+        stats, scores = Get_ResultStats(run, scores, samples)
+        out.append({'run': run, 'stats': stats, 'quality': scores})
     return await compare.Get_ComparisonResults(conn, out, host)
 
 
@@ -196,56 +251,48 @@ async def Get_TradeoffDashboard(request: Request):
         return Json_Response(await dashboards.Get_Tradeoff(conn, params))
 
 
+async def Read_ExploreSpeed(conn, family, quantisation, include_shared, user, max_prompt=None):
+    rows = await dashboards.Read_SpeedRuns(conn, {'family': family, 'quantisation': quantisation, 'user': user}, max_prompt=max_prompt)
+    shared = [r for r in rows if dashboards.Is_Shared(r)]
+    return [r for r in rows if include_shared or not dashboards.Is_Shared(r)], len(shared) if not include_shared else 0
+
+
+def Get_ExploreSpeedRow(run):
+    return {**{k: run[k] for k in ('id', 'host_name', 'engine', 'engine_version', 'gpu_mode', 'context', 'prompt_tokens',
+                                    'quantisation', 'concurrent_models', 'prefill_tps', 'request_seconds')},
+            'decode_tps': run['tps'], 'test': Get_SpeedProtocol(run)[0], 'speculation': Get_SpeedProtocol(run)[-1]}
+
+
 @router.get('/dashboards/context-scaling')
 async def Get_ContextScaling(request: Request, family: str, quantisation: str = '', include_shared: bool = False, user: str = ''):
-    where, values = ["kind = 'speed'", "status = 'complete'", 'NOT legacy AND NOT held', 'lower(family) = lower(%s)', 'prompt_tokens IS NOT NULL'], [family]
-    if user:   # who queued the run (jobs.created_by_id, matched on the user's name), a substring match
-        where.append("job_id IN (SELECT id FROM jobs WHERE created_by_id IN (SELECT id FROM users WHERE concat_ws(' ', username, display_name) ILIKE %s))")
-        values.append(f'%{user}%')
-    if quantisation:
-        where.append('lower(quantisation) = lower(%s)')
-        values.append(quantisation)
-    shared_excluded = 0
     async with request.app.state.pool.connection() as conn:
-        if not include_shared:
-            shared = await (await conn.execute(
-                f"""SELECT count(*) FROM runs WHERE {' AND '.join(where)} AND concurrent_models > 1""", values)).fetchone()
-            shared_excluded = shared['count']
-            where.append('concurrent_models = 1')
-        rows = await (await conn.execute(
-            f"""SELECT id, host_name, engine, gpu_mode, context, prompt_tokens, quantisation, concurrent_models,
-                       (summary->'medians'->>'decode_tokens_per_second')::float AS decode_tps,
-                       (summary->'medians'->>'prefill_tokens_per_second')::float AS prefill_tps,
-                       (summary->'medians'->>'request_seconds')::float AS request_seconds
-                FROM runs WHERE {' AND '.join(where)} ORDER BY prompt_tokens""", values)).fetchall()
-    return Json_Response({'family': family, 'points': rows, 'shared_excluded': shared_excluded,
-                          'note': 'prompt_tokens is the measured prompt length; context is only the capacity reserved by the server.'})
+        rows, shared_excluded = await Read_ExploreSpeed(conn, family, quantisation, include_shared, user)
+    keys = {}
+    points = []
+    for row in rows:
+        if row['successful_samples'] < 2 or row['tps'] is None:
+            continue
+        test, _, output, timing, speculation = Get_SpeedProtocol(row)
+        key = Get_SetupKey(row), test, output, timing, speculation
+        points.append({**Get_ExploreSpeedRow(row), 'series': keys.setdefault(key, len(keys))})
+    return Json_Response({'family': family, 'points': points, 'shared_excluded': shared_excluded,
+                          'note': 'Prompt length measures the input. Context is the capacity reserved by the server.'})
 
 
 @router.get('/dashboards/hardware')
 async def Get_HardwareComparison(request: Request, family: str, quantisation: str = '', include_shared: bool = False, user: str = ''):
-    where, values = ["kind = 'speed'", "status = 'complete'", 'NOT legacy AND NOT held', 'lower(family) = lower(%s)', 'prompt_tokens <= 2000'], [family]
-    if user:   # who queued the run (jobs.created_by_id, matched on the user's name), a substring match
-        where.append("job_id IN (SELECT id FROM jobs WHERE created_by_id IN (SELECT id FROM users WHERE concat_ws(' ', username, display_name) ILIKE %s))")
-        values.append(f'%{user}%')
-    if quantisation:
-        where.append('lower(quantisation) = lower(%s)')
-        values.append(quantisation)
-    shared_excluded = 0
     async with request.app.state.pool.connection() as conn:
-        if not include_shared:
-            shared = await (await conn.execute(
-                f"""SELECT count(*) FROM runs WHERE {' AND '.join(where)} AND concurrent_models > 1""", values)).fetchone()
-            shared_excluded = shared['count']
-            where.append('concurrent_models = 1')
-        rows = await (await conn.execute(
-            f"""SELECT host_name, gpu_mode, engine, quantisation, count(*) AS runs,
-                       max(concurrent_models) AS max_concurrent,
-                       percentile_cont(0.5) WITHIN GROUP (ORDER BY (summary->'medians'->>'decode_tokens_per_second')::float) AS decode_tps,
-                       percentile_cont(0.5) WITHIN GROUP (ORDER BY (summary->'medians'->>'prefill_tokens_per_second')::float) AS prefill_tps,
-                       percentile_cont(0.5) WITHIN GROUP (ORDER BY (summary->'medians'->>'request_seconds')::float) AS request_seconds
-                FROM runs WHERE {' AND '.join(where)} GROUP BY host_name, gpu_mode, engine, quantisation ORDER BY decode_tps DESC NULLS LAST""", values)).fetchall()
-    return Json_Response({'family': family, 'rows': rows, 'shared_excluded': shared_excluded})
+        rows, shared_excluded = await Read_ExploreSpeed(conn, family, quantisation, include_shared, user, max_prompt=2000)
+    results = []
+    for runs in Group_SpeedRuns(r for r in rows if Is_ShortSpeed(r)).values():
+        typical = Get_TypicalRun(runs)
+        result = {**Get_ExploreSpeedRow(typical), 'runs': len(runs), 'max_concurrent': typical['concurrent_models']}
+        for key, output in (('tps', 'decode_tps'), ('prefill_tps', 'prefill_tps'), ('request_seconds', 'request_seconds')):
+            values = [r[key] for r in runs if r[key] is not None]
+            result[output] = statistics.median(values) if values else None
+        results.append(result)
+    return Json_Response({'family': family, 'rows': sorted(results, key=lambda row: -row['decode_tps']),
+                          'shared_excluded': shared_excluded})
 
 
 def Tag_Balance(scored):
@@ -263,18 +310,18 @@ def Tag_Balance(scored):
 
 def Get_ModelKey(p):
     """What a contest ranks: a model and quantisation, and its machine when several machines are pooled."""
-    return (p['family'], p['quantisation'], *([p['host']] if p.get('host') else []))
+    return (p['family'], p['quantisation'], p.get('host'), p.get('point_id'))
 
 
 def Get_ModelFields(key):
-    return dict(zip(('family', 'quantisation', 'host'), key))
+    return dict(zip(('family', 'quantisation', 'host', 'point_id'), key))
 
 
 def Balanced_Scores(points):
     """The Tag_Balance score of each model and quantisation, averaged over the tags it appears in, with how many tags that is. A model that is merely second at both beats one
     that is first at one and poor at the other."""
     scores = {}
-    for tag in {t for p in points for t in p['tags']}:
+    for tag in {t for p in points for t in p['tags'] if not Is_OperationalTag(t)}:
         pairs = Tag_Balance([p for p in points if tag in p['tags']])
         if len(pairs) < 2:   # a tag with one model holds no contest
             continue
@@ -305,7 +352,7 @@ def Count_Wins(results, points=None):
         if scores:
             avg, n = scores.get(key, (0.0, 0))
             w['score'], w['tags_scored'], w['suits_all'] = round(avg, 3), n, n == tag_count and n > 0
-    ranked = sorted(table.values(), key=lambda w: (not w.get('suits_all', False), -w.get('score', 0), -w['wins'], -w['quality_wins'], -w['speed_wins'], w['family'], w['quantisation'], w.get('host', '')))
+    ranked = sorted(table.values(), key=lambda w: (not w.get('suits_all', False), -w.get('score', 0), -w['wins'], -w['quality_wins'], -w['speed_wins'], w['family'], w['quantisation'], w.get('host') or ''))
     contests = sum(1 for r in results for field, n in (('best_quality', r['scored']), ('fastest', r['scored'] + r['unscored'])) if r[field] is not None and n >= 2)
     tied = len(ranked) > 1 and (ranked[0].get('score') == ranked[1].get('score')) and ranked[0]['wins'] == ranked[1]['wins'] and ranked[0]['quality_wins'] == ranked[1]['quality_wins']
     return {'contests': contests, 'leaders': ranked, 'tied': tied, 'tags': tag_count}
@@ -327,11 +374,13 @@ def Get_Leaders(points):
 
 
 def Rank_Recommendations(data):
-    tags = sorted({t for p in data['points'] + data['unscored'] for t in p['tags']})
+    all_points = [p for p in data['points'] + data['unscored'] if p.get('rankable', True)]
+    ranked = dashboards.Get_RankingPoints(data['points'])
+    tags = sorted({t for p in all_points for t in p['tags'] if not Is_OperationalTag(t)})
     out = []
     for tag in tags:
-        scored = [p for p in data['points'] if tag in p['tags']]
-        every = scored + [p for p in data['unscored'] if tag in p['tags']]
+        scored = [p for p in ranked if tag in p['tags']]
+        every = [p for p in all_points if tag in p['tags']]
         scored_models = {Get_ModelKey(p) for p in scored}
         models = {Get_ModelKey(p) for p in every}
         balanced = max(Tag_Balance(scored), key=lambda sp: sp[0], default=None)   # the best all-rounder for this tag
@@ -342,7 +391,7 @@ def Rank_Recommendations(data):
 
 @router.get('/dashboards/recommendations')
 async def Get_Recommendations(request: Request, include_shared: bool = False, gpu_mode: str = '', ram: str = '', user: str = '', quantisation: str = '', thinking: str = 'off', host: str = '', hosts: str = '', model_family: str = ''):
-    """Task recommendations and leaders for one host, grouped by host, or pooled over `hosts` ('all' or a comma list)."""
+    """Task recommendations and leaders, ranked separately for each selected host."""
     async with request.app.state.pool.connection() as conn:
         return Json_Response(await Read_Recommendations(conn, host, include_shared, gpu_mode, ram, user, quantisation, thinking, hosts, model_family))
 
@@ -352,7 +401,7 @@ async def Read_Recommendations(conn, host='', include_shared=False, gpu_mode='',
 
     base = {'thinking': thinking, 'include_shared': str(include_shared).lower(), 'ram': ram, 'user': user, 'quantisation': quantisation, 'model_family': model_family}
     modes = await (await conn.execute(
-        """SELECT DISTINCT gpu_mode AS mode, host_id FROM runs WHERE kind = 'speed' AND status = 'complete'
+        """SELECT DISTINCT gpu_mode AS mode, host_id, host_name, settings->'gpus' AS gpus, hardware->'gpus' AS inventory FROM runs WHERE kind = 'speed' AND status = 'complete'
            AND nullif(gpu_mode, '') IS NOT NULL AND lower(gpu_mode) <> 'cloud' ORDER BY mode""")).fetchall()
     if gpu_mode and not any(r['mode'].lower() in gpu_mode.lower().split(',') for r in modes):
         raise HTTPException(404, 'no results for that GPU setup')
@@ -363,16 +412,20 @@ async def Read_Recommendations(conn, host='', include_shared=False, gpu_mode='',
         for row in modes:
             if row['host_id'] in ids:
                 mode = row['mode']
-                setups.setdefault(mode.lower(), []).append(mode)
-        chosen = ','.join(v for m in gpu_mode.split(',') for v in setups.get(m.lower(), []))
+                key = (row['host_id'], Get_GpuKey({'gpu_mode': mode, 'host_name': row['host_name'],
+                                                  'hardware': {'gpus': row['inventory']}, 'settings': {'gpus': row['gpus']}}))
+                variants = setups.setdefault(key, [])
+                if mode not in variants:
+                    variants.append(mode)
+        chosen = ','.join(v for variants in setups.values() if any(m.lower() in gpu_mode.lower().split(',') for m in variants) for v in variants)
         # A GPU filter for another host must yield no matches on this host.
         data = await read({**base, 'gpu_mode': chosen or gpu_mode})
         out = Rank_Recommendations(data)
         gpu_leaders = []
-        for variants in setups.values():
-            gdata = await read({**base, 'gpu_mode': ','.join(variants)})
+        for key, variants in setups.items():
+            gdata = await read({**base, 'gpu_mode': ','.join(variants), 'gpu_key': key})
             rows = Rank_Recommendations(gdata)
-            wins = Count_Wins(rows, gdata['points'])
+            wins = Count_Wins(rows, dashboards.Get_RankingPoints(gdata['points']))
             gpu_leaders.append({'gpu_mode': variants[0], 'contests': wins['contests'], 'leader': wins['leaders'][0] if wins['leaders'] else None,
                                 'models': len({(p['family'], p['quantisation']) for r in rows for p in (r['best_quality'], r['fastest']) if p})})
         ram_options = [r['v'] for r in await (await conn.execute(
@@ -391,15 +444,16 @@ async def Read_Recommendations(conn, host='', include_shared=False, gpu_mode='',
                     total['profiles'] += task['profiles']
             else:
                 reference_tasks = tasks
-        return {'results': out, 'thinking': data['thinking'], 'overall': Count_Wins(out, data['points']),
-                'leaders': Get_Leaders(data['points']), 'leader_rules': LEADER_RULES, 'sets_total': data['sets_total'],
+        return {'results': out, 'thinking': data['thinking'], 'overall': Count_Wins(out, dashboards.Get_RankingPoints(data['points'])),
+                'leaders': Get_Leaders(dashboards.Get_RankingPoints(data['points'])), 'leader_rules': LEADER_RULES, 'sets_total': data['sets_total'],
                 'gpu': gpu_mode, 'ram': ram, 'ram_options': ram_options, 'gpu_leaders': gpu_leaders,
                 'shared_excluded': data['shared_excluded'], 'reference_tasks': reference_tasks}
 
     if hosts:
         machines = await dashboards.Resolve_Selection(conn, hosts)
-        result = await Calculate(machines, lambda params: dashboards.Get_MergedTradeoff(conn, machines, params, include_related=False))
-        return {'machines': machines, **result}
+        parts = [{'host': machine, **await Calculate([machine], lambda params: dashboards.Get_HostTradeoff(
+            conn, machine['id'], params, include_related=False))} for machine in machines]
+        return {'machines': machines, **(parts[0] if len(parts) == 1 else {}), 'hosts': parts}
     return await dashboards.Group_QualityResults(conn, host, lambda host_id: Calculate(
         [{'id': host_id}], lambda params: dashboards.Get_HostTradeoff(conn, host_id, params, include_related=False)))
 
@@ -431,7 +485,10 @@ def Flatten_Run(run):
             'family': run['family'], 'model': run['model'], 'quantisation': run['quantisation'], 'gpu_mode': run['gpu_mode'], 'context': run['context'],
             'prompt_tokens': run['prompt_tokens'], 'tags': ';'.join(run['tags'] or []), 'finished_at': run['finished_at'],
             'decode_tokens_per_second': medians.get('decode_tokens_per_second'), 'prefill_tokens_per_second': medians.get('prefill_tokens_per_second'),
-            'request_seconds': medians.get('request_seconds')}
+            'request_seconds': medians.get('request_seconds'), 'test': run.get('test'), 'size': run.get('size'),
+            'score': run.get('score'), 'quality': run.get('quality'), 'method_id': run.get('method_id'),
+            'thinking': run.get('thinking'), 'sample_count': run.get('sample_count'), 'successful_samples': run.get('successful_samples'),
+            'validity': (run['summary'] or {}).get('validity'), 'exclusion_reason': run.get('exclusion_reason'), 'note': run.get('note')}
 
 
 @router.get('/export/runs.{fmt}')
@@ -447,7 +504,7 @@ async def Export_Runs(request: Request, fmt: str):
     writer = csv.DictWriter(out, fieldnames=list(Flatten_Run({'id': '', 'kind': '', 'status': '', 'host_name': '', 'engine': '', 'engine_version': '', 'family': '', 'model': '',
                                                                'quantisation': '', 'gpu_mode': '', 'context': '', 'prompt_tokens': '', 'tags': [], 'finished_at': '', 'summary': {}}).keys()))
     writer.writeheader()
-    writer.writerows([{k: ('' if v is None else v) for k, v in r.items()} for r in flat])
+    writer.writerows([{k: ('' if v is None else Dump_Json(v) if isinstance(v, (dict, list)) else v) for k, v in r.items()} for r in flat])
     return Response(out.getvalue(), media_type='text/csv', headers={'Content-Disposition': 'attachment; filename="runs.csv"'})
 
 
@@ -937,7 +994,15 @@ async def Cancel_AiAction(request: Request, action_id: str):
 async def Get_CloudCosts(request: Request):
     where, values = queries.Build_RunFilter(dict(request.query_params))
     async with request.app.state.pool.connection() as conn:
-        rows = await (await conn.execute(f"SELECT id, family, model, gpu_mode, summary, status, (SELECT avg(percent) FROM quality_scores q WHERE q.run_id = runs.id) AS quality FROM runs WHERE {where} AND gpu_mode = 'cloud' ORDER BY started_at DESC NULLS LAST LIMIT 200", values)).fetchall()
+        rows = await (await conn.execute(
+            f"""SELECT id, family, model, gpu_mode, summary, status,
+                CASE WHEN status = 'complete' AND coalesce(summary#>>'{{validity,status}}', 'complete') = 'complete'
+                  THEN (SELECT CASE WHEN count(*) = 1 THEN max(percent) END FROM quality_scores q WHERE q.run_id = runs.id)
+                END AS quality
+                FROM runs WHERE {where} AND gpu_mode = 'cloud' ORDER BY started_at DESC NULLS LAST LIMIT 200""",
+            values)).fetchall()
+    for run in rows:
+        queries.Hide_UnfinishedMetrics(run)
     return Json_Response(rows)
 
 

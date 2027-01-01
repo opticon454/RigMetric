@@ -16,7 +16,7 @@ function TradeTable({ points, onPick, caption, ranked = false }: {
         <thead><tr>{ranked && <th>Rank</th>}<th>Model</th><th>Quantisation</th>{pooled && <th>Machine</th>}<th>GPU setup</th><th className="r">Tokens/s</th><th>Quality</th><th className="r">Runs</th><th>Memory</th></tr></thead>
         <tbody>{points.map(p => <tr key={pointKey(p)}>
           {ranked && <td>{p.frontier_rank ?? ''}</td>}<td>{p.family}<TagChips tags={p.tags} /></td><td>{p.quantisation}</td>{pooled && <td>{p.host}</td>}
-          <td>{p.members.map(m => <div key={m.gpus}>{m.gpus}</div>)}</td><td className="r">{num(p.tps, 1)}</td>
+          <td>{p.members.map(m => <div key={m.gpus}>{m.gpus}</div>)}{p.engine_version && <div>{p.engine_version}</div>}{p.context != null && <div>Context {num(p.context, 0)}</div>}{p.speculation && <div>Speculation {p.speculation}</div>}</td><td className="r">{num(p.tps, 1)}</td>
           <td className="quality-cell">{Get_TradeQualityLabel(p)}{p.related_quality && <Show_QualitySources sources={p.related_quality.sources} />}</td>
           <td className="r">{p.runs > 1
             ? <button type="button" className="link" aria-haspopup="dialog" onClick={e => { e.currentTarget.focus(); onPick(p) }}>View {p.runs} runs</button>
@@ -71,11 +71,10 @@ export function TradeChart({ data, newKeys, loading }: { data: Tradeoff | null; 
   }
   if (loading && !data) return <p>Loading.</p>
   if (!data) return null
-  const linked = data.unscored.filter(p => p.related_quality?.reason === 'other_gpu')
-  const unscored = data.unscored.filter(p => p.related_quality?.reason !== 'other_gpu')
+  const unscored = data.unscored
   const related = unscored.filter(p => p.related_quality?.sources.length)
   const untested = unscored.filter(p => !p.related_quality?.sources.length)
-  const plotted = [...data.points, ...linked]
+  const plotted = data.points
   return (
     <div>
       <div className="panel">
@@ -83,7 +82,6 @@ export function TradeChart({ data, newKeys, loading }: { data: Tradeoff | null; 
         <div className="legend-row">
           <span><i className="swatch frontier-sw" /> Best trade-off among directly scored results</span>
           <span><i className="swatch other-sw" /> Other direct scores, dot size is the number of runs</span>
-          {linked.length > 0 && <span><i className="swatch related-sw" /> Related quality from another GPU setup</span>}
           <button type="button" className="link" onClick={() => setTable(t => !t)} aria-pressed={table}>{table ? 'Show as chart' : 'Show as table'}</button>
         </div>
         {table ? <TradeTable points={[...plotted, ...unscored]} onPick={pick} caption="Models by speed and quality" ranked />
@@ -97,7 +95,7 @@ export function TradeChart({ data, newKeys, loading }: { data: Tradeoff | null; 
           <summary>Unscored results ({unscored.length})</summary>
           <h3>Related quality available ({related.length})</h3>
           {related.length > 0 && <TradeTable points={related} onPick={pick} caption="Unscored results with related quality" />}
-          <h3>Never quality tested on this machine ({untested.length})</h3>
+          <h3>No quality test recorded for this setup ({untested.length})</h3>
           {untested.length > 0 && <TradeTable points={untested} onPick={pick} caption="Unscored results without eligible quality tests" />}
         </details>
       )}

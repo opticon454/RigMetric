@@ -15,43 +15,41 @@ import (
 
 // Record is the outcome of one question.
 type Record struct {
-	ThinkingMarker bool
-	Metrics        map[string]Measure
-	RequestID      string
-	CachedTokens   int
-	Index          int
-	OK             bool // the request succeeded and the grader ran (a wrong answer is still OK)
-	Correct        bool
-	Reasoning      bool // the reply reasoned although the template switched thinking off
-	Unreadable     bool // the grader could not find an answer in the reply
-	Error          string
-	Finish         string
-	PromptTokens   int
-	OutputTokens   int
-	LatencyMs      float64
-	Response       string // first 1500 bytes, for reviewing failures
-	ToolCalls      []ToolCall
-	Meta           map[string]interface{}
+	Metrics      map[string]Measure
+	RequestID    string
+	CachedTokens int
+	Index        int
+	OK           bool // the request succeeded and the grader ran (a wrong answer is still OK)
+	Correct      bool
+	Reasoning    bool // the reply reasoned although the template switched thinking off
+	Unreadable   bool // the grader could not find an answer in the reply
+	Error        string
+	Finish       string
+	PromptTokens int
+	OutputTokens int
+	LatencyMs    float64
+	Response     string // first 1500 bytes, for reviewing failures
+	ToolCalls    []ToolCall
+	Meta         map[string]interface{}
 }
 
 // Result is a whole set.
 type Result struct {
-	Metrics         map[string]Measure
-	Set             string
-	Public          bool
-	ContextLimit    *engine.ContextLimit
-	Total           int
-	Correct         int
-	Errors          int // requests or sandbox problems; left out of the score and reported, so they are never mistaken for wrong answers
-	Truncated       int // replies cut off by the token limit
-	Reasoning       int // replies that reasoned while thinking was switched off
-	Unreadable      int // answers the grader could not read
-	Seconds         float64
-	CI95            [2]float64
-	Questions       string // sha256 of everything sent with each question, to prove two runs used the same questions
-	Template        map[string]interface{}
-	ThinkingMarkers bool // the marker correction changed a mark or reasoning detection
-	Thinking        bool // thinking was switched on, so reasoning is expected rather than a fault
+	Metrics      map[string]Measure
+	Set          string
+	Public       bool
+	ContextLimit *engine.ContextLimit
+	Total        int
+	Correct      int
+	Errors       int // requests or sandbox problems; left out of the score and reported, so they are never mistaken for wrong answers
+	Truncated    int // replies cut off by the token limit
+	Reasoning    int // replies that reasoned while thinking was switched off
+	Unreadable   int // answers the grader could not read
+	Seconds      float64
+	CI95         [2]float64
+	Questions    string // sha256 of everything sent with each question, to prove two runs used the same questions
+	Template     map[string]interface{}
+	Thinking     bool // thinking was switched on, so reasoning is expected rather than a fault
 }
 
 // Answered is the questions that got a reply, the base of the score.
@@ -127,7 +125,6 @@ func Run(ctx context.Context, set Set, qs []Question, thinking bool, c engine.Mo
 	finish := func(rec Record) {
 		mu.Lock()
 		defer mu.Unlock()
-		res.ThinkingMarkers = res.ThinkingMarkers || rec.ThinkingMarker
 		if rec.Finish == "length" {
 			res.Truncated++
 		}
@@ -182,9 +179,7 @@ func Run(ctx context.Context, set Set, qs []Question, thinking bool, c engine.Mo
 			continue
 		}
 		rec.OK = true
-		answer, _, marker := splitThinking(comp.Text)
 		rec.Reasoning = Reasoned(comp.Text, comp.Reasoning)
-		rec.ThinkingMarker = marker && rec.Reasoning != legacyReasoned(comp.Text, comp.Reasoning)
 		rec.Response, rec.ToolCalls = comp.Text, comp.ToolCalls
 		if set.Name == "gpqa" {
 			rec.Response, rec.ToolCalls = "", nil
@@ -194,7 +189,7 @@ func Run(ctx context.Context, set Set, qs []Question, thinking bool, c engine.Mo
 		}
 		slots <- struct{}{} // wait for a free grader before moving on, so at most `workers` programs run at once
 		wg.Add(1)
-		go func(q Question, rec Record, reply Reply, raw string, marker bool) {
+		go func(q Question, rec Record, reply Reply) {
 			defer wg.Done()
 			defer func() { <-slots }()
 			score, err := gradeReply(ctx, set, g, q, reply, rec.Finish)
@@ -205,21 +200,9 @@ func Run(ctx context.Context, set Set, qs []Question, thinking bool, c engine.Mo
 			rec.Unreadable = err == nil && !score.Readable
 			if err == nil {
 				rec.Metrics = score.Metrics
-				if marker && !rec.ThinkingMarker {
-					previous := Reply{Text: legacyAnswer(raw), ToolCalls: reply.ToolCalls}
-					if set.Code && set.Name != "ifeval" {
-						// Code was graded in a sandbox. Preserve the changed input as a separate method.
-						rec.ThinkingMarker = true
-					} else if before, oldErr := gradeReply(ctx, set, g, q, previous, rec.Finish); oldErr == nil {
-						rec.ThinkingMarker = before.Correct != score.Correct || before.Readable != score.Readable ||
-							!sameMeasures(before.Metrics, score.Metrics)
-					} else {
-						rec.ThinkingMarker = true
-					}
-				}
 			}
 			finish(rec)
-		}(q, rec, Reply{Text: answer, ToolCalls: comp.ToolCalls}, comp.Text, marker)
+		}(q, rec, Reply{Text: Answer(comp.Text), ToolCalls: comp.ToolCalls})
 	}
 	wg.Wait()
 	res.Total = asked

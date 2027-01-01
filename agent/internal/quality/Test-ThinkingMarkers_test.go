@@ -32,7 +32,7 @@ func TestThinkingMarkerReplies(t *testing.T) {
 			q := Question{Reference: "7086106", Meta: map[string]interface{}{"number": true}}
 			result := Run(context.Background(), sets["needle"], []Question{q}, false,
 				&engine.Client{BaseURL: srv.URL, Model: "fixture"}, nil, nil, 1)
-			if result.Correct != 1 || result.Unreadable != 0 || !result.ThinkingMarkers || (result.Reasoning == 1) != tc.reasoned {
+			if result.Correct != 1 || result.Unreadable != 0 || (result.Reasoning == 1) != tc.reasoned {
 				t.Fatalf("unexpected result: %+v", result)
 			}
 			status, _ := Verdict(result)
@@ -53,12 +53,9 @@ func TestArchiveSkipsClippedMarkerReplies(t *testing.T) {
 		archive[i].Extra.Correct, archive[i].Extra.Unreadable, archive[i].Extra.Reasoning = &isFalse, &isTrue, &isFalse
 	}
 	q := Question{Reference: "7086106", Meta: map[string]interface{}{"number": true}}
-	report := Get_ArchivedMarks(context.Background(), sets["needle"], []Question{q, q}, archive, "previous", nil)
-	if report.Outcome != "rescored" || report.Method != ThinkingMarkerMethod("previous", 1) ||
+	report := Get_ArchivedMarks(context.Background(), sets["needle"], []Question{q, q}, archive, nil)
+	if report.Outcome != "rescored" ||
 		len(report.Skipped) != 1 || report.Skipped[0] != 1 || len(report.Changes) != 1 || !report.Changes[0].Correct {
 		t.Fatalf("unexpected replay: %+v", report)
-	}
-	if report.Method == ThinkingMarkerMethod("previous") || report.Method == "previous" || report.Method == ThinkingMarkerMethod("previous", 0) {
-		t.Fatal("a partial replay needs its own method")
 	}
 }

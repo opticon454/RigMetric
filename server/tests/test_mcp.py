@@ -191,3 +191,22 @@ async def test_mcp_compare_standings_and_host_reference(server):
         hosts = [json.loads(row.text) for row in (await client.call_tool('list_hosts', {})).content]
         host = next(h for h in hosts if h['name'] == 'mcp-reference-host')
         assert host['reference'] == config and host['reference_state'] == state
+
+
+async def test_get_run_and_list_hide_invalid_results_and_keep_annotations(server):
+    app, base = server
+    run_id = await Add_TestRun(app.state.pool, kind='quality', family='mcp-invalid-result', status='unsupported',
+                               settings={'test': 'quality.reasoning', 'size': 100}, scores={'reasoning': 90},
+                               summary={'method_id': 'fixture-method', 'thinking': 'off'})
+    async with app.state.pool.connection() as conn:
+        await conn.execute("UPDATE runs SET exclusion_reason = 'Reasoning was enabled', note = 'Review the template' WHERE id = %s", (run_id,))
+    async with Client(base + '/mcp/') as client:
+        detail = json.loads((await client.call_tool('get_run', {'run_id': str(run_id)})).content[0].text)
+        assert detail['quality'] == []
+        listed = json.loads((await client.call_tool('list_runs', {'family': 'mcp-invalid-result', 'excluded': 'true'})).content[0].text)
+        row, = listed['runs']
+        for run in (detail['run'], row):
+            assert (run['test'], run['size'], run['score'], run['method_id'], run['thinking'], run['sample_count']) == (
+                'quality.reasoning', 100, None, 'fixture-method', 'off', 0)
+            assert run['exclusion_reason'] == 'Reasoning was enabled' and run['note'] == 'Review the template'
+            assert 'medians' not in run['summary']

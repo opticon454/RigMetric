@@ -71,7 +71,7 @@ def test_marker_rescore_preview_apply_and_revert(database_url):
 
     def Replay(request):
         calls.append(request['set'])
-        return {'outcome': 'rescored', 'method': 'corrected', 'clipped': [2], 'skipped': [2], 'changes': [
+        return {'outcome': 'rescored', 'clipped': [2], 'skipped': [2], 'changes': [
             {'seq': 0, 'correct': True, 'unreadable': False, 'reasoning': False},
             {'seq': 1, 'correct': False, 'unreadable': True, 'reasoning': True},
         ]}
@@ -105,7 +105,7 @@ def test_marker_rescore_preview_apply_and_revert(database_url):
         Invoke_MarkerRescore(conn, Replay, apply=True, ids=ids)
         corrected = Read()
         assert corrected['status'] == 'unsupported'
-        assert corrected['summary']['method_id'] == 'corrected'
+        assert corrected['summary']['method_id'] == 'before'
         provenance = corrected['summary']['thinking_marker_rescore']
         assert provenance['score']['correct'] == 0 and provenance['reason']
         assert Invoke_MarkerRescore(conn, Replay, ids=ids)['outcomes']['already_corrected'] == 1

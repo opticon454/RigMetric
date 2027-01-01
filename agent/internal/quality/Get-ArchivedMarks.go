@@ -32,13 +32,12 @@ type ArchivedMark struct {
 
 type ArchivedReplay struct {
 	Outcome string         `json:"outcome"`
-	Method  string         `json:"method,omitempty"`
 	Changes []ArchivedMark `json:"changes,omitempty"`
 	Clipped []int          `json:"clipped,omitempty"`
 	Skipped []int          `json:"skipped,omitempty"`
 }
 
-func Get_ArchivedMarks(ctx context.Context, set Set, qs []Question, archive []ArchivedSample, method string, g Grader) ArchivedReplay {
+func Get_ArchivedMarks(ctx context.Context, set Set, qs []Question, archive []ArchivedSample, g Grader) ArchivedReplay {
 	out := ArchivedReplay{Outcome: "unchanged"}
 	if len(qs) != len(archive) {
 		return ArchivedReplay{Outcome: "missing_samples"}
@@ -103,7 +102,6 @@ func Get_ArchivedMarks(ctx context.Context, set Set, qs []Question, archive []Ar
 		out.Changes = nil
 	} else if len(out.Changes) != 0 {
 		out.Outcome = "rescored"
-		out.Method = ThinkingMarkerMethod(method, out.Clipped...)
 	} else if len(out.Skipped) != 0 {
 		out.Outcome = "clipped_marker_answers"
 	}

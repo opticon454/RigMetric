@@ -5,7 +5,7 @@ from psycopg.types.json import Jsonb
 
 from app.agent_ws import Is_LegacyRun
 from app.compare import Compare_Paired, Compare_Runs, Compare_Speed, Get_Standings
-from app.dashboards import Get_CurrentMethods, Resolve_QualityHost
+from app.dashboards import Get_CurrentMethods, Get_QualityMatches, Get_RankingPoints, Resolve_QualityHost
 from app.db import MIGRATIONS
 from tests.helpers import Add_TestRun
 from tests.test_api import client
@@ -101,6 +101,25 @@ async def test_current_methods_count_results_break_ties_and_separate_thinking(po
     async with pool.connection() as conn:
         assert await Get_CurrentMethods(conn, (await Resolve_QualityHost(conn, 'H1'))['id'], sets) == ({sets[0]: 'popular', sets[1]: 'new'}, 2)
         assert await Get_CurrentMethods(conn, (await Resolve_QualityHost(conn, 'H1'))['id'], sets, 'on') == ({sets[0]: 'on-only'}, 0)
+
+
+def test_a_few_longer_runs_do_not_unrank_every_other_setup():
+    speed = {'id': 's', 'host_id': 'h', 'family': 'm', 'quantisation': 'Q4', 'engine': 'e', 'engine_version': '1', 'gpu_mode': 'GPU A', 'context': 1}
+
+    def Get_Row(name, method, size, percent):
+        return {**speed, 'run_id': method, 'set_name': name, 'method_id': method, 'question_count': size, 'percent': percent,
+                'thinking': 'off', 'score_eligible': True, 'exclusion_reason': None, 'finished_at': None}
+
+    rows = [Get_Row('tools', 'long', 500, 70), Get_Row('tools', 'short', 100, 80), Get_Row('coding', 'short', 100, 90)]
+    matched = Get_QualityMatches(rows, speed, ['tools', 'coding'], {'tools': ('short', 100), 'coding': ('short', 100)}, 'off', 2)
+    assert (matched['reason'], matched['score']) == ('direct', 85)
+
+
+def test_ranking_uses_shared_tests_without_dropping_better_tested_setups():
+    points = [{'family': name, 'members': [{}], 'quality_scores': scores} for name, scores in (
+        ('a', {'tools': 80, 'coding': 90}), ('b', {'tools': 70, 'coding': 70}), ('c', {'tools': 90, 'coding': 100, 'needle': 20}), ('d', {'coding': 100}))]
+    for _ in range(2):
+        assert {p['family']: p['quality'] for p in Get_RankingPoints(points)} == {'a': 85, 'b': 70, 'c': 95}
 
 
 async def Add_Answers(pool, run_id, right):

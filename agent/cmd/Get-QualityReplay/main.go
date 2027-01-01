@@ -19,7 +19,6 @@ type request struct {
 	Set     string                   `json:"set"`
 	Sample  string                   `json:"sample"`
 	Hash    string                   `json:"questions_sha256"`
-	Method  string                   `json:"method"`
 	Size    int                      `json:"size"`
 	Archive []quality.ArchivedSample `json:"archive"`
 }
@@ -104,7 +103,7 @@ func main() {
 		}
 		report := quality.ArchivedReplay{Outcome: "questions_unavailable_or_mismatched"}
 		if q.err == nil {
-			report = quality.Get_ArchivedMarks(ctx, q.set, q.rows, req.Archive, req.Method, grader)
+			report = quality.Get_ArchivedMarks(ctx, q.set, q.rows, req.Archive, grader)
 		}
 		if err := out.Encode(report); err != nil {
 			fmt.Fprintln(os.Stderr, "Could not write the replay report")

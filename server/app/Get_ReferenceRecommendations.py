@@ -46,7 +46,7 @@ async def Get_ReferenceRecommendations(conn, host_id, quantisation='', model_fam
                   q.set_name, q.correct, q.total, q.percent, q.extra
            FROM runs r
            JOIN quality_scores q ON q.run_id = r.id
-           WHERE r.host_id IS NOT DISTINCT FROM %s AND r.kind = 'quality' AND r.status = 'complete' AND NOT r.legacy AND NOT r.held AND """ + VALID_QUALITY_SQL + """
+           WHERE r.host_id IS NOT DISTINCT FROM %s AND r.kind = 'quality' AND r.status = 'complete' AND NOT r.legacy AND NOT r.held AND r.exclusion_reason IS NULL AND """ + VALID_QUALITY_SQL + """
              AND q.extra->>'suite' IN (%s, %s)
              AND (%s = '' OR r.quantisation = ANY(%s)) AND (%s = '' OR r.model_family = ANY(%s))""",
         (host_id, LOCAL_BENCH_SUITE, LOCALBENCH_SMB_SUITE, quantisation, quantisation.split(','), model_family, model_family.split(',')))).fetchall()

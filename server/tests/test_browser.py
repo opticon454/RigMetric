@@ -124,19 +124,19 @@ async def test_tradeoff_chart_shows_gpu_results_and_opens_a_run_picker(site, pag
         run_ids[gpu] = await Add_TestRun(pool, **model, gpu_mode=gpu, tps=tps)
         await Add_TestRun(pool, **model, kind='quality', gpu_mode=gpu, scores={'reasoning': score, 'tools': score})
 
+    another = await Add_TestRun(pool, **model, gpu_mode='GPU A', tps=103)
     dashboard = site.url + '/dashboard?host=ui-grouped-machine'
     await page.goto(dashboard)
     chart = page.locator('svg.chart')
-    await expect(chart.locator('g.dot')).to_have_count(2)
+    await expect(chart.locator('g.dot')).to_have_count(3)
     await expect(chart.locator('g.dot.on-frontier')).to_have_count(2)
-    merged = chart.get_by_role('button', name=re.compile('GPU A, GPU B'))
+    merged = chart.get_by_role('button', name=re.compile('GPU A'))
     separate = chart.get_by_role('button', name=re.compile('GPU C'))
-    await merged.locator('circle').first.hover()
+    await merged.focus()
     tooltip = page.locator('.chart-wrap').get_by_role('status')
-    await expect(tooltip).to_contain_text('GPU A: 100.0 tokens/s, quality 80.0, 1 speed run')
-    await expect(tooltip).to_contain_text('GPU B: 103.0 tokens/s, quality 83.0, 1 speed run')
+    await expect(tooltip).to_contain_text('GPU A: 101.5 tokens/s, quality 80.0, 2 speed runs')
     await expect(tooltip).not_to_contain_text('unknown')   # runs without a VRAM figure hide the memory line
-    await merged.locator('circle').first.click()
+    await merged.press('Enter')
     picker = page.get_by_role('dialog', name='Speed runs for ui-grouped Q4')
     await expect(picker).to_be_visible()
     await expect(picker.get_by_role('button', name='Close')).to_be_focused()
@@ -153,10 +153,10 @@ async def test_tradeoff_chart_shows_gpu_results_and_opens_a_run_picker(site, pag
     await page.get_by_role('button', name='Show as table').click()
     table = page.get_by_role('table', name='Models by speed and quality')
     await expect(table.get_by_role('columnheader', name='GPU setup')).to_be_visible()
-    await expect(table.get_by_role('row', name=re.compile('GPU A.*GPU B'))).to_contain_text('101.5')
+    await expect(table.get_by_role('row', name=re.compile('GPU A'))).to_contain_text('101.5')
     await table.get_by_role('button', name='View 2 runs').click()
-    await picker.locator(f'a[href="/runs/{run_ids["GPU B"]}"]').click()
-    await expect(page).to_have_url(re.compile(f'/runs/{run_ids["GPU B"]}$'))
+    await picker.locator(f'a[href="/runs/{another}"]').click()
+    await expect(page).to_have_url(re.compile(f'/runs/{another}$'))
 
     await page.goto(dashboard)
     await separate.locator('circle').first.click()
@@ -169,7 +169,7 @@ async def test_dashboard_links_related_quality_and_groups_the_unscored_lanes(sit
     host = 'ui-related-machine'
     for family, tps, percent in [('Direct A', 120, 65), ('Direct B', 100, 75), ('Direct C', 27, 92)]:
         await Add_TestRun(pool, host=host, family=family, gpu_mode='GPU A', tps=tps)
-        await Add_TestRun(pool, host=host, family=family, gpu_mode='GPU A', kind='quality', engine='Quality engine',
+        await Add_TestRun(pool, host=host, family=family, gpu_mode='GPU A', kind='quality',
                           scores={'reasoning': percent, 'tools': percent})
     linked = await Add_TestRun(pool, host=host, family='Linked model', gpu_mode='GPU A', tps=65)
     gpu_source = await Add_TestRun(pool, host=host, family='Linked model', gpu_mode='GPU B', kind='quality',
@@ -185,9 +185,8 @@ async def test_dashboard_links_related_quality_and_groups_the_unscored_lanes(sit
     await expect(chart.locator('g.dot')).to_have_count(6)
     await expect(chart.locator('g.on-frontier')).to_have_count(3)
     await expect(chart.locator('g.related-score polygon')).to_have_count(1)
-    await expect(chart.get_by_text('Related quality available (1)')).to_be_visible()
-    await expect(chart.get_by_text('No eligible quality tests (1)')).to_be_visible()
-    await expect(page.get_by_text('Related quality from another GPU setup')).to_be_visible()
+    await expect(chart.get_by_text('Related quality available (2)')).to_be_visible()
+    await expect(chart.get_by_text('No quality test recorded (1)')).to_be_visible()
 
     if SHOTS:
         panel = page.locator('.panel').filter(has=chart)
@@ -197,14 +196,13 @@ async def test_dashboard_links_related_quality_and_groups_the_unscored_lanes(sit
         await panel.screenshot(path=SHOTS / 'Show-RelatedQuality-Dark.png')
 
     tooltip = page.locator('.chart-wrap').get_by_role('status')
-    direct = chart.get_by_role('button', name=re.compile('Direct A.*quality from Quality engine'))
+    direct = chart.get_by_role('button', name=re.compile('Direct A.*Quality 65'))
     await direct.focus()
-    await expect(tooltip).to_contain_text('quality from Quality engine')
-    linked_dot = chart.get_by_role('button', name=re.compile('Related quality 86.2 from Quality engine on GPU B'))
+    linked_dot = chart.get_by_role('button', name=re.compile('Related quality 86.2 on GPU B, Quality engine'))
     await linked_dot.locator('polygon').hover()
-    await expect(tooltip).to_contain_text('Related quality 86.2 from Quality engine on GPU B')
+    await expect(tooltip).to_contain_text('Related quality 86.2 on GPU B, Quality engine')
     await expect(tooltip.get_by_role('link')).to_have_attribute('href', f'/runs/{gpu_source}')
-    earlier = chart.get_by_role('button', name=re.compile('37.0 tokens per second, Quality tested with a different test version, 2 speed runs'))
+    earlier = chart.get_by_role('button', name=re.compile('37.0 tokens per second, Related quality 85.0, different test version, 2 speed runs'))
     await earlier.focus()
     await expect(tooltip.get_by_role('link')).to_have_attribute('href', f'/runs/{version_source}')
     await page.keyboard.press('ArrowDown')
@@ -216,12 +214,12 @@ async def test_dashboard_links_related_quality_and_groups_the_unscored_lanes(sit
 
     await page.get_by_role('button', name='Show as table').click()
     table = page.get_by_role('table', name='Models by speed and quality')
-    await expect(table.get_by_role('row', name=re.compile('Direct A'))).to_contain_text('quality from Quality engine')
+    await expect(table.get_by_role('row', name=re.compile('Direct A'))).to_contain_text('Quality 65.0')
     linked_row = table.get_by_role('row', name=re.compile('Linked model'))
     await expect(linked_row.locator(f'a[href="/runs/{gpu_source}"]')).to_be_visible()
-    await page.get_by_text('Unscored results (2)', exact=True).click()
-    await expect(page.get_by_role('heading', name='Related quality available (1)')).to_be_visible()
-    await expect(page.get_by_role('heading', name='Never quality tested on this machine (1)')).to_be_visible()
+    await page.get_by_text('Unscored results (3)', exact=True).click()
+    await expect(page.get_by_role('heading', name='Related quality available (2)')).to_be_visible()
+    await expect(page.get_by_role('heading', name='No quality test recorded for this setup (1)')).to_be_visible()
     related_table = page.get_by_role('table', name='Unscored results with related quality')
     await expect(related_table.locator(f'a[href="/runs/{version_source}"]')).to_be_visible()
     await expect(related_table.get_by_role('button', name='View 2 runs')).to_be_visible()
@@ -230,9 +228,9 @@ async def test_dashboard_links_related_quality_and_groups_the_unscored_lanes(sit
     heading = page.get_by_role('heading', name='Quality tests for this model')
     await expect(heading).to_be_visible()
     await expect(page.locator(f'a[href="/runs/{gpu_source}"]').first).to_be_visible()
-    await expect(page.get_by_role('row', name=re.compile('Quality engine.*GPU B')).first).to_contain_text('engine, GPU setup')
+    await expect(page.get_by_role('row', name=re.compile('Quality engine.*GPU B')).first).to_contain_text('GPU setup, engine')
     await page.goto(f'{site.url}/runs/{missing}')
-    await expect(page.get_by_text('No eligible quality tests for this model and quantisation on this machine.')).to_be_visible()
+    await expect(page.get_by_text('No quality test recorded for this model on this machine.')).to_be_visible()
     assert page.problems == []
 
 
@@ -266,8 +264,7 @@ async def test_a_recommendations_dot_opens_its_own_run_page_and_the_chart_filter
         await Add_TestRun(pool, kind='quality', family='ui-pick', quant=quant, tps=None, prompt_tokens=None, scores={'reasoning': 80, 'tools': 80}, host='ui-pick-host')
     await page.goto(site.url + '/recommendations')
     await expect(page.get_by_text('Measure every model, engine, and GPU rig.', exact=True)).to_be_visible()
-    await expect(page.locator('details.multi', has_text='Machine').locator('.multi-value')).to_have_text('All Machines')
-    await Tick(page, 'Machine', 'ui-pick-host')
+    await page.get_by_role('combobox', name='Machine', exact=True).select_option(label='ui-pick-host')
     await Tick(page, 'Model', 'ui-pick')
     await expect(page.locator('svg.chart g.dot')).to_have_count(2)
     await Tick(page, 'Quantisation', 'Q8')
@@ -308,7 +305,9 @@ async def test_a_new_model_appears_on_the_chart_without_reloading(site, page):
                                                     'gpu_mode': 'a5000', 'tags': ['live'], 'hardware': {},
                                                     'settings': {'test': 'speed.short', 'fixed_length': True}})
     run_id = (await agent.Recv())['run_id']
-    await agent.Send(type='run.samples', run_id=run_id, samples=[{'seq': 0, 'prompt_tokens': 200, 'decode_tps': 50.0, 'latency_ms': 900, 'ttft_ms': 100}])
+    await agent.Send(type='run.samples', run_id=run_id, samples=[
+        {'seq': seq, 'prompt_tokens': 200, 'decode_tps': 50.0, 'latency_ms': 900, 'ttft_ms': 100} for seq in (0, 1)
+    ])
     await agent.Send(type='run.finish', run_id=run_id, status='complete')
     await expect(page.locator('svg.chart .dot')).to_have_count(4, timeout=8000)
     assert await page.evaluate('window.__marker') == 'same page'   # the page was never reloaded
@@ -554,7 +553,7 @@ async def test_quantisation_filter_selects_several_values_clears_and_survives_re
         await Add_TestRun(pool, family='ui-quant-filter', quant=quant, tps=speed, tags=('UI quant filter',), vram_mib=12000)
         await Add_TestRun(pool, kind='quality', family='ui-quant-filter', quant=quant, tps=None,
                           scores={'reasoning': speed, 'tools': speed}, tags=('UI quant filter',))
-    await page.goto(site.url + path + '?family=ui-quant-filter')
+    await page.goto(site.url + path + '?family=ui-quant-filter&host=H1')
     rows = page.locator('tbody tr') if path == '/runs' else page.get_by_role('row').filter(has=page.get_by_role('cell', name='UI quant filter', exact=True))
     await Tick(page, 'Quantisation', 'UI-Q4')
     assert 'quantisation=UI-Q4' in page.url

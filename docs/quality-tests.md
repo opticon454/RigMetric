@@ -70,9 +70,9 @@ cd ../server
 python -m app.Invoke_QualityRescore --thinking-markers --replayer /path/to/Get-QualityReplay
 ```
 
-The command previews the old and proposed scores for each run by default. Add `--apply` to save them. The run retains the original score, method, status and the reason for the correction. Use `--revert` to preview restoring those scores and `--revert --apply` to restore them. Repeat `--run-id` to limit either operation.
+The command previews the old and proposed scores for each run by default. Add `--apply` to save them. The run retains the original score, status and the reason for the correction. Use `--revert` to preview restoring those scores and `--revert --apply` to restore them. Repeat `--run-id` to limit either operation.
 
-The replayer verifies the saved question hash. It marks archived generated text and tool tests using the agent's existing graders. Set `--dataset-cache` to an existing cache of the pinned datasets for MMLU-Pro or IFEval. For IFEval, also set `--ifeval-python` to a trusted Python environment with the official IFEval scorer, its dependencies and tokenizer data from the grader image. The replayer uses the local dataset cache without downloading questions. It leaves code tests, redacted tests and unreproducible scores alone, and lists clipped replies whose marks it skipped. A correction with clipped replies uses a method ID tied to those reply positions. When clipped text makes the MMLU-Pro guess sequence uncertain, the original score is kept.
+The replayer verifies the saved question hash. It marks archived generated text and tool tests using the agent's existing graders. Set `--dataset-cache` to an existing cache of the pinned datasets for MMLU-Pro or IFEval. For IFEval, also set `--ifeval-python` to a trusted Python environment with the official IFEval scorer, its dependencies and tokenizer data from the grader image. The replayer uses the local dataset cache without downloading questions. It leaves code tests, redacted tests and unreproducible scores alone, and lists clipped replies whose marks it skipped. A corrected run keeps its method ID, because only the mark changes. Exclude a run from comparisons when many of its skipped replies were marked wrong. When clipped text makes the MMLU-Pro guess sequence uncertain, the original score is kept.
 
 ## The sandbox
 

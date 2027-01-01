@@ -81,19 +81,6 @@ func legacyReasoned(content, reasoning string) bool {
 	return false
 }
 
-// ThinkingMarkerMethod keeps unchanged runs on their existing test version.
-func ThinkingMarkerMethod(method string, clipped ...int) string {
-	h := sha256.New()
-	fmt.Fprint(h, "thinking-markers-v1\x00", method)
-	if len(clipped) != 0 {
-		fmt.Fprint(h, "\x00partial")
-		for _, seq := range clipped {
-			fmt.Fprintf(h, "\x00%d", seq)
-		}
-	}
-	return hex.EncodeToString(h.Sum(nil)[:16])
-}
-
 // Verdict decides whether a finished run counts. Unsupported (the engine did not switch thinking off) comes first, because it explains the
 // other symptoms.
 func Verdict(r Result) (string, []string) {

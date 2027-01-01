@@ -239,7 +239,7 @@ def Invoke_MarkerRescore(conn, replay=None, *, apply=False, revert=False, ids=()
                              (old['correct'], old['percent'], Jsonb(old['extra']), run['id'], old['set_name']))
             continue
         details.append(detail)
-        if active or summary.get('thinking_marker_method'):
+        if active:
             detail['outcome'] = 'already_corrected'
             continue
         if settings.get('set') not in REPLAY_SETS:
@@ -257,8 +257,7 @@ def Invoke_MarkerRescore(conn, replay=None, *, apply=False, revert=False, ids=()
             detail['outcome'] = 'inconsistent_evidence'
             continue
         result = replay({'set': settings['set'], 'sample': settings.get('sample') or '', 'size': score['total'],
-                         'questions_sha256': score['extra'].get('questions_sha256') or '',
-                         'method': summary['method_id'], 'archive': [
+                         'questions_sha256': score['extra'].get('questions_sha256') or '', 'archive': [
                              {'seq': s['seq'], 'ok': s['ok'], 'extra': s['extra']} for s in samples]})
         detail.update(outcome=result['outcome'], clipped=result.get('clipped', []), skipped=result.get('skipped', []))
         if result['outcome'] != 'rescored':
@@ -272,9 +271,8 @@ def Invoke_MarkerRescore(conn, replay=None, *, apply=False, revert=False, ids=()
             status = 'unsupported'
             values['validity'] = {'status': status, 'reasons': [
                 f"thinking was not switched off: {values['reasoning']} of {answered} replies reasoned"]}
-        method = result['method']
         detail.update(new_correct=correct, new_answered=answered, new_percent=percent, new_status=status,
-                      new_method=method, changed_samples=len(changes))
+                      changed_samples=len(changes))
         if not apply:
             continue
         archived = []
@@ -282,13 +280,12 @@ def Invoke_MarkerRescore(conn, replay=None, *, apply=False, revert=False, ids=()
             if sample['seq'] in changes:
                 archived.append({'id': sample['id'], 'fields': {k: sample['extra'][k] for k in MARK_FIELDS if k in sample['extra']}})
                 Write_MarkerSample(conn, sample['id'], changes[sample['seq']])
-        changes_to_summary = {**values, 'method_id': method}
-        original = {k: summary[k] for k in changes_to_summary if k in summary}
+        original = {k: summary[k] for k in values if k in summary}
         record = {'reason': MARKER_REASON, 'status': run['status'], 'summary': original, 'score': score,
-                  'fields': list(changes_to_summary), 'samples': archived, 'method': method, 'skipped': detail['skipped']}
-        revised = {**summary, **changes_to_summary, MARKER_RECORD: record}
+                  'fields': list(values), 'samples': archived, 'method': summary['method_id'], 'skipped': detail['skipped']}
+        revised = {**summary, **values, MARKER_RECORD: record}
         extra = {**score['extra'], **{k: v for k, v in values.items() if k != 'validity'},
-                 'method_id': method, 'ci95': Get_Wilson(correct, answered)}
+                 'ci95': Get_Wilson(correct, answered)}
         conn.execute('UPDATE quality_scores SET correct = %s, percent = %s, extra = %s WHERE run_id = %s AND set_name = %s',
                      (correct, percent, Jsonb(extra), run['id'], settings['set']))
         conn.execute('UPDATE runs SET status = %s, summary = %s WHERE id = %s', (status, Jsonb(revised), run['id']))
