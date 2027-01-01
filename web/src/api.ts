@@ -98,11 +98,21 @@ export interface RunSettings extends Record<string, any> {
 }
 export interface Summary { count: number; avg: number; min: number; max: number; p99: number; p90: number; p50: number; std: number }
 export interface Point { host?: string; cloud?: boolean; family: string; quantisation: string; tps: number; quality?: number; runs: number; machines: number; setups?: { host: string; gpus: string }[]; memory_gb: number | null; bucket: string; tags: string[]; frontier_rank?: number; quality_runs?: number; quality_sets?: number; run_id?: string | null }
-interface TradeoffMember {
+export interface QualitySource {
+  run_id: string; set_name: string; engine: string | null; gpu_mode: string; quantisation: string | null
+  thinking: Thinking; method_id: string; question_count: number; percent: number; finished_at: string | null
+}
+export interface RelatedQuality {
+  reason: 'other_gpu' | 'other_version' | 'other_thinking' | 'other_quantisation' | 'insufficient_sets' | 'not_tested'
+  sources: QualitySource[]
+  score?: number; sets?: number; runs?: number
+}
+export interface TradeoffMember {
   host: string; gpus: string; tps: number; quality?: number; runs: number
+  quality_engines?: (string | null)[]
   speed_runs: { id: string; tps: number; engine: string | null; finished_at: string | null }[]
 }
-export interface TradeoffPoint extends Point { point_id: string; run_id: string; members: TradeoffMember[] }
+export interface TradeoffPoint extends Point { point_id: string; run_id: string; members: TradeoffMember[]; related_quality?: RelatedQuality }
 export interface Tradeoff { host?: Pick<QualityHost, 'id' | 'name'>; machines?: Pick<QualityHost, 'id' | 'name'>[]; points: TradeoffPoint[]; unscored: TradeoffPoint[]; frontier: TradeoffPoint[]; cards: { title: string; point: TradeoffPoint }[]; sets: string[]; footnote: string; min_sets?: number; shared_excluded?: number; thinking: Thinking; methods: Record<string, string>; other_versions: number }
 export interface Host {
   id: string; name: string; os: string | null; arch: string | null; status: string; last_seen: string | null; hardware: Record<string, any>

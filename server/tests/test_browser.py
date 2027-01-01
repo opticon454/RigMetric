@@ -164,6 +164,78 @@ async def test_tradeoff_chart_shows_gpu_results_and_opens_a_run_picker(site, pag
     assert page.problems == []
 
 
+async def test_dashboard_links_related_quality_and_groups_the_unscored_lanes(site, page):
+    pool = site.app.state.pool
+    host = 'ui-related-machine'
+    for family, tps, percent in [('Direct A', 120, 65), ('Direct B', 100, 75), ('Direct C', 27, 92)]:
+        await Add_TestRun(pool, host=host, family=family, gpu_mode='GPU A', tps=tps)
+        await Add_TestRun(pool, host=host, family=family, gpu_mode='GPU A', kind='quality', engine='Quality engine',
+                          scores={'reasoning': percent, 'tools': percent})
+    linked = await Add_TestRun(pool, host=host, family='Linked model', gpu_mode='GPU A', tps=65)
+    gpu_source = await Add_TestRun(pool, host=host, family='Linked model', gpu_mode='GPU B', kind='quality',
+                                   engine='Quality engine', scores={'reasoning': 86, 'tools': 86.4})
+    for tps in (32, 42):
+        await Add_TestRun(pool, host=host, family='Earlier version', gpu_mode='GPU A', tps=tps)
+    version_source = await Add_TestRun(pool, host=host, family='Earlier version', gpu_mode='GPU A', kind='quality',
+                                       scores={'reasoning': 85, 'tools': 85}, summary={'method_id': 'earlier'})
+    missing = await Add_TestRun(pool, host=host, family='Untested model', gpu_mode='GPU A', tps=150)
+
+    await page.goto(site.url + '/dashboard?host=ui-related-machine')
+    chart = page.locator('svg.chart')
+    await expect(chart.locator('g.dot')).to_have_count(6)
+    await expect(chart.locator('g.on-frontier')).to_have_count(3)
+    await expect(chart.locator('g.related-score polygon')).to_have_count(1)
+    await expect(chart.get_by_text('Related quality available (1)')).to_be_visible()
+    await expect(chart.get_by_text('No eligible quality tests (1)')).to_be_visible()
+    await expect(page.get_by_text('Related quality from another GPU setup')).to_be_visible()
+
+    if SHOTS:
+        panel = page.locator('.panel').filter(has=chart)
+        await panel.screenshot(path=SHOTS / 'Show-RelatedQuality-Light.png')
+        await page.get_by_role('button', name='Toggle theme').click()
+        await expect(page.locator('html')).to_have_attribute('data-theme', 'dark')
+        await panel.screenshot(path=SHOTS / 'Show-RelatedQuality-Dark.png')
+
+    tooltip = page.locator('.chart-wrap').get_by_role('status')
+    direct = chart.get_by_role('button', name=re.compile('Direct A.*quality from Quality engine'))
+    await direct.focus()
+    await expect(tooltip).to_contain_text('quality from Quality engine')
+    linked_dot = chart.get_by_role('button', name=re.compile('Related quality 86.2 from Quality engine on GPU B'))
+    await linked_dot.locator('polygon').hover()
+    await expect(tooltip).to_contain_text('Related quality 86.2 from Quality engine on GPU B')
+    await expect(tooltip.get_by_role('link')).to_have_attribute('href', f'/runs/{gpu_source}')
+    earlier = chart.get_by_role('button', name=re.compile('37.0 tokens per second, Quality tested with a different test version, 2 speed runs'))
+    await earlier.focus()
+    await expect(tooltip.get_by_role('link')).to_have_attribute('href', f'/runs/{version_source}')
+    await page.keyboard.press('ArrowDown')
+    await expect(tooltip.get_by_role('link')).to_be_focused()
+    await earlier.press('Enter')
+    picker = page.get_by_role('dialog', name='Speed runs for Earlier version Q4')
+    await expect(picker.get_by_role('link')).to_have_count(2)
+    await page.keyboard.press('Escape')
+
+    await page.get_by_role('button', name='Show as table').click()
+    table = page.get_by_role('table', name='Models by speed and quality')
+    await expect(table.get_by_role('row', name=re.compile('Direct A'))).to_contain_text('quality from Quality engine')
+    linked_row = table.get_by_role('row', name=re.compile('Linked model'))
+    await expect(linked_row.locator(f'a[href="/runs/{gpu_source}"]')).to_be_visible()
+    await page.get_by_text('Unscored results (2)', exact=True).click()
+    await expect(page.get_by_role('heading', name='Related quality available (1)')).to_be_visible()
+    await expect(page.get_by_role('heading', name='Never quality tested on this machine (1)')).to_be_visible()
+    related_table = page.get_by_role('table', name='Unscored results with related quality')
+    await expect(related_table.locator(f'a[href="/runs/{version_source}"]')).to_be_visible()
+    await expect(related_table.get_by_role('button', name='View 2 runs')).to_be_visible()
+
+    await linked_row.locator(f'a[href="/runs/{linked}"]').click()
+    heading = page.get_by_role('heading', name='Quality tests for this model')
+    await expect(heading).to_be_visible()
+    await expect(page.locator(f'a[href="/runs/{gpu_source}"]').first).to_be_visible()
+    await expect(page.get_by_role('row', name=re.compile('Quality engine.*GPU B')).first).to_contain_text('engine, GPU setup')
+    await page.goto(f'{site.url}/runs/{missing}')
+    await expect(page.get_by_text('No eligible quality tests for this model and quantisation on this machine.')).to_be_visible()
+    assert page.problems == []
+
+
 async def test_overlapping_chart_dots_can_each_be_reached(site, page):
     pool = site.app.state.pool
     ids = {}

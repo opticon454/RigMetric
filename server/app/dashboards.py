@@ -82,6 +82,7 @@ def Get_TradeoffPoint(runs):
                                  for r in sorted(setup_runs, key=lambda r: -r['run_order'])]}
         if setup_runs[0]['quality'] is not None:
             member['quality'] = setup_runs[0]['quality']
+            member['quality_engines'] = setup_runs[0]['quality_engines']
         members.append(member)
     vram = [r['vram_mib'] / 1024 for r in runs if r['vram_mib']]
     gb = statistics.median(vram) if vram else None
@@ -156,12 +157,114 @@ async def Get_CurrentMethods(conn, host_id, sets, thinking='off'):
     return methods, others
 
 
-async def Get_MergedTradeoff(conn, machines, params):
+async def Read_QualityEvidence(conn, host_id, families, scope=(), scope_values=()):
+    if not host_id or not families:
+        return []
+    return await (await conn.execute(
+        f"""SELECT r.id AS run_id, lower(r.family) AS family, lower(r.quantisation) AS quant, r.quantisation,
+                   r.engine, coalesce(r.gpu_mode, '') AS gpu_mode, coalesce(r.summary->>'thinking', 'off') AS thinking,
+                   r.summary->>'method_id' AS method_id, q.set_name, q.total AS question_count, q.percent, r.finished_at,
+                   ({' AND '.join(scope) or 'TRUE'}) AS score_eligible
+            FROM runs r JOIN quality_scores q ON q.run_id = r.id
+            WHERE r.host_id = %s AND lower(r.family) = ANY(%s) AND {COUNTED_QUALITY_SQL} AND q.percent IS NOT NULL
+            ORDER BY r.finished_at DESC NULLS LAST, r.id, q.set_name""", (*scope_values, host_id, list(families)))).fetchall()
+
+
+def Match_QualityEvidence(rows, speed, sets, methods, thinking, min_sets=2):
+    groups = {reason: [] for reason in ('direct', 'other_gpu', 'other_version', 'other_thinking', 'insufficient_sets', 'other_quantisation')}
+    by_gpu = defaultdict(lambda: defaultdict(list))
+    for row in rows:
+        if row['quant'] != speed['quant']:
+            reason = 'other_quantisation'
+        elif row['set_name'] not in sets:
+            reason = 'insufficient_sets'
+        elif row['thinking'] != thinking:
+            reason = 'other_thinking'
+        elif row['method_id'] != methods.get(row['set_name']):
+            reason = 'other_version'
+        elif row['gpu_mode'] == speed['gpu_mode']:
+            reason = 'direct'
+        elif row['gpu_mode'] and speed['gpu_mode']:
+            reason = 'other_gpu'
+            if row['score_eligible']:
+                by_gpu[row['gpu_mode']][row['set_name']].append(row)
+        else:
+            reason = 'insufficient_sets'
+        groups[reason].append(row)
+
+    eligible = [(gpu, per_set) for gpu, per_set in by_gpu.items() if len(per_set) >= min_sets]
+    if not eligible:
+        return groups, None
+
+    def Rank_Setup(setup):
+        gpu, per_set = setup
+        newest = max((row['finished_at'] for matches in per_set.values() for row in matches if row['finished_at']), default=None)
+        return len(per_set), newest is not None, newest, gpu
+
+    gpu, chosen = max(eligible, key=Rank_Setup)
+    sources = [row for row in groups['other_gpu'] if row['gpu_mode'] == gpu and row['score_eligible']]
+    return groups, {'reason': 'other_gpu', 'sources': sources,
+                    'score': statistics.mean(statistics.mean(row['percent'] for row in matches) for matches in chosen.values()),
+                    'sets': len(chosen), 'runs': max(map(len, chosen.values()))}
+
+
+def Get_QualitySource(row):
+    return {**{key: row[key] for key in ('run_id', 'set_name', 'engine', 'gpu_mode', 'quantisation', 'thinking',
+                                         'method_id', 'question_count', 'percent')},
+            'finished_at': row['finished_at'].isoformat() if row['finished_at'] else None}
+
+
+def Get_RelatedQuality(rows, speed, sets, methods, thinking, min_sets):
+    groups, linked = Match_QualityEvidence(rows, speed, sets, methods, thinking, min_sets)
+    if linked:
+        return {**linked, 'sources': [Get_QualitySource(row) for row in linked['sources']]}
+    insufficient = groups['direct'] + groups['other_gpu'] + groups['insufficient_sets']
+    for reason, sources in (('other_version', groups['other_version']), ('other_thinking', groups['other_thinking']),
+                            ('insufficient_sets', insufficient), ('other_quantisation', groups['other_quantisation'])):
+        if sources:
+            return {'reason': reason, 'sources': [Get_QualitySource(row) for row in sources]}
+    return {'reason': 'not_tested', 'sources': []}
+
+
+async def Get_RunQuality(conn, run):
+    if not run['host_id'] or not run['family']:
+        return []
+    rows = await Read_QualityEvidence(conn, run['host_id'], [run['family'].lower()])
+    quant = run['quantisation'].lower() if run['quantisation'] is not None else None
+    rows = [row for row in rows if row['quant'] == quant]
+    if not rows:
+        return []
+    sets = {row['set_name'] for row in rows}
+    recorded_thinking = run['summary'].get('thinking') or run['settings'].get('thinking')
+    thinking = 'on' if recorded_thinking == 'on' else 'off'
+    methods, _ = await Get_CurrentMethods(conn, run['host_id'], list(sets), thinking)
+    speed = {'quant': quant, 'gpu_mode': run['gpu_mode'] or ''}
+    groups, linked = Match_QualityEvidence(rows, speed, sets, methods, thinking)
+    chosen = {(row['run_id'], row['set_name']) for row in linked['sources']} if linked else set()
+    seen, sources = set(), []
+    for matches in groups.values():
+        for row in sorted(matches, key=lambda row: ((row['run_id'], row['set_name']) not in chosen,
+                                                    row['gpu_mode'] != speed['gpu_mode'], row['engine'] != run['engine'])):
+            key = tuple(row[k] for k in ('set_name', 'engine', 'gpu_mode', 'thinking', 'method_id'))
+            if key in seen:
+                continue
+            seen.add(key)
+            differences = [label for label, differs in (
+                ('engine', row['engine'] != run['engine']), ('GPU setup', row['gpu_mode'] != speed['gpu_mode']),
+                ('thinking', row['thinking'] != thinking),
+                ('test version', row['set_name'] in methods and row['method_id'] != methods[row['set_name']])) if differs]
+            sources.append({**Get_QualitySource(row), 'differences': differences})
+            if len(sources) == 12:
+                return sources
+    return sources
+
+
+async def Get_MergedTradeoff(conn, machines, params, *, include_related=True):
     """Trade-off points for each chosen machine on the same test version of each set."""
     sets = [s for s in (params.get('sets') or ','.join(DEFAULT_SETS)).split(',') if s in DEFAULT_SETS]
     thinking = 'on' if params.get('thinking') == 'on' else 'off'
     methods, others = await Get_CurrentMethods(conn, [m['id'] for m in machines], sets, thinking)
-    parts = [(m['name'], await Get_HostTradeoff(conn, m['id'], params, (methods, 0))) for m in machines]
+    parts = [(m['name'], await Get_HostTradeoff(conn, m['id'], params, (methods, 0), include_related=include_related)) for m in machines]
     points, unscored = ([{**p, 'host': name} for name, d in parts for p in d[key]] for key in ('points', 'unscored'))
     points.sort(key=lambda p: -p['tps'])
     unscored.sort(key=lambda p: -p['tps'])
@@ -186,7 +289,7 @@ async def Get_Tradeoff(conn, params):
     return await Group_QualityResults(conn, params.get('host'), Calculate)
 
 
-async def Get_HostTradeoff(conn, host_id, params, current=None):
+async def Get_HostTradeoff(conn, host_id, params, current=None, *, include_related=True):
     """Quality against speed per model and quantisation, with quality matched to the recorded GPU setup."""
     sets = [s for s in (params.get('sets') or ','.join(DEFAULT_SETS)).split(',') if s in DEFAULT_SETS]
     min_sets = int(params.get('min_sets', 2))
@@ -243,20 +346,21 @@ async def Get_HostTradeoff(conn, host_id, params, current=None):
     shared_excluded_speed = (await cursor.fetchone())['count']
     # One run per quality set is normal for live runs, and old result files hold several sets in one run, so scores are first averaged per set
     # across completed runs on the same GPU setup, then the sets are averaged.
-    quality_where = [COUNTED_QUALITY_SQL, 'r.host_id = %s', 'q.set_name = ANY(%s)']
-    quality_values = [host_id, sets]
+    quality_scope, scope_values = [], []
     if solo_only:
-        quality_where.append('r.concurrent_models = 1')
+        quality_scope.append('r.concurrent_models = 1')
+    if params.get('user'):
+        quality_scope.append("r.job_id IN (SELECT id FROM jobs WHERE created_by_id IN (SELECT id FROM users WHERE concat_ws(' ', username, display_name) ILIKE %s))")
+        scope_values.append('%' + params['user'] + '%')
+    if since:
+        quality_scope.append('r.finished_at >= now() - make_interval(days => %s)')
+        scope_values.append(int(since))
+    quality_where = [COUNTED_QUALITY_SQL, 'r.host_id = %s', 'q.set_name = ANY(%s)', *quality_scope]
+    quality_values = [host_id, sets, *scope_values]
     for name, column in (('gpu_mode', 'r.gpu_mode'), ('engine', 'r.engine')):
         if params.get(name):
             quality_where.append(f'{column} = ANY(%s)')
             quality_values.append(params[name].split(','))
-    if params.get('user'):   # who queued the run (jobs.created_by_id, matched on the user's name), a substring match
-        quality_where.append("r.job_id IN (SELECT id FROM jobs WHERE created_by_id IN (SELECT id FROM users WHERE concat_ws(' ', username, display_name) ILIKE %s))")
-        quality_values.append('%' + params['user'] + '%')
-    if since:
-        quality_where.append('r.finished_at >= now() - make_interval(days => %s)')
-        quality_values.append(int(since))
     thinking = 'on' if params.get('thinking') == 'on' else 'off'
     methods, other_versions = current or await Get_CurrentMethods(conn, host_id, sets, thinking)
     quality_where.extend(("(q.set_name, r.summary->>'method_id') IN (SELECT * FROM unnest(%s::text[], %s::text[]))",
@@ -265,10 +369,10 @@ async def Get_HostTradeoff(conn, host_id, params, current=None):
     quality_rows = await (await conn.execute(
         f"""WITH per_set AS (
                SELECT lower(r.family) AS family, lower(r.quantisation) AS quant, q.set_name, coalesce(r.gpu_mode, '') AS gpu_mode,
-                      avg(q.percent) AS percent, count(*) AS runs
+                      avg(q.percent) AS percent, count(*) AS runs, array_agg(DISTINCT r.engine ORDER BY r.engine) AS engines
                FROM runs r JOIN quality_scores q ON q.run_id = r.id
                WHERE {' AND '.join(quality_where)} GROUP BY 1, 2, 3, 4)
-           SELECT family, quant, gpu_mode, avg(percent) AS composite, count(*) AS n_sets, max(runs) AS runs
+           SELECT family, quant, gpu_mode, avg(percent) AS composite, count(*) AS n_sets, max(runs) AS runs, json_agg(engines) AS engines
            FROM per_set GROUP BY 1, 2, 3 HAVING count(*) >= %s""",
         (*quality_values, min_sets))).fetchall()
     q_shared_where = [COUNTED_QUALITY_SQL, 'r.host_id = %s', 'q.set_name = ANY(%s)', 'r.concurrent_models > 1']
@@ -287,24 +391,43 @@ async def Get_HostTradeoff(conn, host_id, params, current=None):
         f"""SELECT count(DISTINCT r.id) AS count FROM runs r JOIN quality_scores q ON q.run_id = r.id
            WHERE {' AND '.join(q_shared_where)}""", q_shared_values)
     shared_excluded_quality = (await cursor.fetchone())['count']
-    quality = {(r['family'], r['quant'], r['gpu_mode']): (r['composite'], r['runs'], r['n_sets']) for r in quality_rows}
-    groups = defaultdict(list)
+    quality = {(r['family'], r['quant'], r['gpu_mode']): r for r in quality_rows}
+    groups, unscored_groups = defaultdict(list), defaultdict(list)
     matched = set()
-    unscored = []
     for order, r in enumerate(speed_rows):
         key = (r['family'], r['quant'], r['gpu_mode'])
-        score, quality_runs, quality_sets = quality.get(key, (None, None, None))
         matched.add(key)
-        run = {**r, 'quality': score, 'quality_runs': quality_runs, 'quality_sets': quality_sets, 'run_order': order}
-        if score is None:
-            unscored.append(Get_TradeoffPoint([run]))
-        else:
+        run = {**r, 'quality': None, 'run_order': order}
+        if direct := quality.get(key):
+            run.update(quality=direct['composite'], quality_runs=direct['runs'], quality_sets=direct['n_sets'],
+                       quality_engines=sorted({engine for engines in direct['engines'] for engine in engines}, key=lambda engine: (engine is None, engine)))
             groups[r['family'], r['quant'], r['cloud']].append(run)
+        else:
+            group_key = (*key, r['engine']) if include_related else r['run_id']
+            unscored_groups[group_key].append(run)
     points = [Get_TradeoffPoint(cluster) for runs in groups.values() for cluster in Group_TradeoffRuns(runs)]
     wanted = [b for b in (params.get('bucket') or '').split(',') if b]
     if wanted:
         points = [p for p in points if p['bucket'] in wanted]
-        unscored = [p for p in unscored if p['bucket'] in wanted]
+
+    unscored = []
+    evidence = defaultdict(list)
+    if include_related:
+        families = {runs[0]['family'] for runs in unscored_groups.values() if runs[0]['family']}
+        for row in await Read_QualityEvidence(conn, host_id, families, quality_scope, scope_values):
+            evidence[row['family']].append(row)
+    matches = {}
+    for runs in unscored_groups.values():
+        point = Get_TradeoffPoint(runs)
+        if wanted and point['bucket'] not in wanted:
+            continue
+        if include_related:
+            speed = runs[0]
+            key = (speed['family'], speed['quant'], speed['gpu_mode'])
+            if key not in matches:
+                matches[key] = Get_RelatedQuality(evidence[speed['family']], speed, sets, methods, thinking, min_sets)
+            point['related_quality'] = matches[key]
+        unscored.append(point)
     frontier = Get_Frontier(points)
     for n, p in enumerate(frontier, 1):
         p['frontier_rank'] = n

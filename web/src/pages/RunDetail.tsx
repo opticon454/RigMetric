@@ -1,10 +1,11 @@
 import { Fragment, useMemo, useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
-import { api, type Run, type RunSettings, type Summary, type CloudEstimate, type QualityScore } from '../api'
+import { api, type Run, type RunSettings, type Summary, type CloudEstimate, type QualityScore, type QualitySource } from '../api'
 import { Histogram, LineChart } from '../charts'
 import { duration, num, when, Format_OSRelease, Format_Cost, Format_Estimate, Format_QualityScore } from '../format'
 import { useFetch } from '../hooks'
 import TagChips from '../components/TagChips'
+import { Show_QualityRun } from '../components/Show-RelatedQuality'
 import { useLiveRefresh, type LiveEvent } from '../live'
 import { useCan } from '../auth'
 import { Get_TelemetryRows } from '../telemetry'
@@ -14,6 +15,7 @@ interface Detail {
   stats: Record<string, Summary | null>
   samples: Record<string, any>[]
   quality: QualityScore[]
+  related_quality?: (QualitySource & { differences: string[] })[]
   host: { name: string; os: string; arch: string; hardware: Record<string, any> } | null
   outages: { id: number; started_at: string; ended_at: string | null; cycles: number }[]
 }
@@ -41,7 +43,7 @@ export default function RunDetail() {
 
   if (error) return <p className="error" role="alert">{error}</p>
   if (!data) return <p>Loading.</p>
-  const { run, stats, samples, quality, host, outages } = data
+  const { run, stats, samples, quality, host, outages, related_quality: relatedQuality = [] } = data
   const telemetryRows = Get_TelemetryRows(run)
   const validity = run.summary?.validity
   const templateCheck = run.settings?.template_check
@@ -125,6 +127,20 @@ export default function RunDetail() {
       </div>}
       {outages.length > 0 && <div className="notice-box" role="note"><strong>Outage during this run.</strong> {outages.map(o => <span key={o.id}>From {when(o.started_at)} {o.ended_at ? `to ${when(o.ended_at)}` : '(still down)'}{o.cycles ? `, power cycled ${o.cycles} time${o.cycles > 1 ? 's' : ''}` : ''}. </span>)}</div>}
       {run.settings?.concurrency?.models && run.settings.concurrency.models > 1 && <div className="notice-box" role="alert"><strong>Shared-load result.</strong> {run.settings.concurrency.models} models ran at the same time on this machine: {run.engine} {run.model_family || run.family || run.model || 'Unnamed model'}{run.settings.concurrency.peers ? ', ' + run.settings.concurrency.peers.map((p: { engine: string; model: string }) => `${p.engine}/${p.model}`).join(', ') : ''}. Speed here is not comparable with a solo run of the same model because the models shared GPU time, memory bandwidth and power.{run.settings.concurrency.group ? <> <Link to={`/runs?shared=${encodeURIComponent(run.settings.concurrency.group)}`}>View runs in this concurrent group</Link></> : ''}</div>}
+
+      {run.kind === 'speed' && <section className="panel">
+        <h2>Quality tests for this model</h2>
+        {relatedQuality.length === 0 ? <p>No eligible quality tests for this model and quantisation on this machine.</p> :
+          <div className="scroll"><table>
+            <thead><tr><th>Quality run</th><th>Engine</th><th>GPU setup</th><th>Thinking</th><th>Test version</th><th>Differences</th><th>Finished</th></tr></thead>
+            <tbody>{relatedQuality.map(source => <tr key={`${source.run_id}/${source.set_name}`}>
+              <td><Show_QualityRun source={source} /><div>{num(source.percent, 1)}% · {source.question_count} questions</div></td>
+              <td>{source.engine || 'Unrecorded'}</td><td>{source.gpu_mode || 'Unrecorded'}</td><td>{source.thinking}</td>
+              <td><code title={source.method_id}>{source.method_id.slice(0, 8)}</code></td>
+              <td>{source.differences.join(', ') || 'Matches recorded settings'}</td><td>{when(source.finished_at)}</td>
+            </tr>)}</tbody>
+          </table></div>}
+      </section>}
 
       {measured.length > 0 && (
         <div className="panel">

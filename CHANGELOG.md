@@ -1,3 +1,7 @@
+## 20270101-2019
+
+- Link same-machine quality tests to speed runs, show related GPU scores with their source, and group repeated unscored runs.
+
 ## 20261224-1107
 
 - Count only measured answers when a quality run is interrupted, retain the requested question count and suppress partial percentage scores. Correct the counts of previously interrupted live runs from their recorded samples.
