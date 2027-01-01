@@ -1,3 +1,20 @@
+## 20270102-0535
+
+- Rank on the test version most setups share, so a few longer finalist runs no longer leave the other setups unranked.
+- Compare setups on their shared tests and keep setups with extra tests in the ranking.
+
+## 20270102-0500
+
+- Preserve live request statistics and interrupted answer counts while withholding incomplete scores.
+- Resolve GPU selections from recorded card indices and keep shared speed tests separate.
+- Use the same result visibility rules in the assistant and cloud cost view.
+
+## 20270102-0447
+
+- Rank benchmark results per machine and setup, use typical short-test speed, and label related quality by its actual settings.
+- Keep complete quality results with cut-off replies, suppress incomplete results, and export benchmark and sample details.
+- Add audited run exclusions and notes, and fix filtering runs by user.
+
 ## 20270101-2019
 
 - Link same-machine quality tests to speed runs, show related GPU scores with their source, and group repeated unscored runs.

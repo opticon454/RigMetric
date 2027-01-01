@@ -292,3 +292,18 @@ async def test_turning_accounts_on_later_claims_the_default_user_that_already_ow
         renamed = await admin.patch('/api/auth/me', json={'display_name': 'The Admin'})
         assert renamed.status_code == 200
         assert (await admin.get('/api/user-names')).json()[auth.DEFAULT_USER_ID] == 'The Admin'
+
+
+async def test_run_annotations_require_an_administrator(app):
+    from tests.helpers import Add_TestRun
+
+    await Make_User(app, 'annotation-viewer', 'viewer')
+    await Make_User(app, 'annotation-admin', 'admin')
+    run_id = await Add_TestRun(app.state.pool, family='annotated-auth')
+    updates = [{'id': str(run_id), 'note': 'Checked by an administrator'}]
+    async with await Sign_In(app, 'annotation-viewer') as viewer:
+        assert (await viewer.patch('/api/runs/annotations', json=updates)).status_code == 403
+        assert (await viewer.get(f'/api/runs/{run_id}')).json()['run']['note'] is None
+    async with await Sign_In(app, 'annotation-admin') as admin:
+        assert (await admin.patch('/api/runs/annotations', json=updates)).status_code == 200
+        assert (await admin.get(f'/api/runs/{run_id}')).json()['run']['note'] == updates[0]['note']

@@ -13,10 +13,45 @@ RAM_EXPR = f"""NULLIF(concat_ws(' @ ',
     (SELECT min(s) || ' GB' FROM unnest(ARRAY[{RAM_SIZES}]) s WHERE (hardware->>'memory_total_kib') ~ '^[0-9]+$' AND s * 1048576::bigint >= (hardware->>'memory_total_kib')::bigint),
     COALESCE(hardware#>>'{{dimms,0,configured_speed}}', hardware#>>'{{configured_memory_speeds,0}}')), '')"""
 
-# Apply the old cut-off threshold to results without a public scoring marker. All scored runs still have a request failure threshold.
-VALID_QUALITY_SQL = """NOT COALESCE(jsonb_typeof(r.summary->'total') = 'number' AND (r.summary->>'total')::float > 0 AND (
-    (r.summary->'public' IS DISTINCT FROM 'true'::jsonb AND jsonb_typeof(r.summary->'truncated') = 'number' AND (r.summary->>'truncated')::float / (r.summary->>'total')::float > 0.05)
-    OR (jsonb_typeof(r.summary->'errors') = 'number' AND (r.summary->>'errors')::float / (r.summary->>'total')::float > 0.02)), false)"""
+# Cut-off and unreadable replies are marked wrong. Request failures can still invalidate a set.
+VALID_QUALITY_SQL = """CASE WHEN jsonb_typeof(r.summary->'total') = 'number'
+    AND jsonb_typeof(r.summary->'errors') = 'number' THEN
+    (r.summary->>'errors')::float <= (r.summary->>'total')::float * 0.02 ELSE TRUE END"""
+COUNTED_RUN_SQL = "status = 'complete' AND NOT legacy AND NOT held AND exclusion_reason IS NULL"
+USER_FILTER_SQL = """job_id IN (SELECT j.id FROM jobs j LEFT JOIN users u ON u.id = j.created_by_id
+    WHERE concat_ws(' ', u.username, u.display_name, CASE WHEN u.id IS NULL THEN j.created_by END) ILIKE %s)"""
+SUCCESSFUL_SPEED_SQL = """(SELECT count(*) FROM samples s WHERE s.run_id = r.id
+    AND s.phase = 'measured' AND s.ok AND s.decode_tps > 0)"""
+SCORE_COLUMNS = 'set_name, correct, total, percent, extra'
+SCORES_SQL = f"""SELECT {SCORE_COLUMNS}, extra->'truncated' AS truncated, extra->'unreadable' AS unreadable FROM quality_scores WHERE run_id = %s ORDER BY set_name"""
+
+
+def Has_Result(run):
+    return run['status'] == 'complete' and ((run.get('summary') or {}).get('validity') or {}).get('status', 'complete') == 'complete'
+
+
+def Hide_UnfinishedMetrics(run):
+    if not Has_Result(run):
+        summary = run.get('summary') or {}
+        for field in ('medians', 'stats', 'correct', 'percent', 'score', 'output_token_throughput', 'request_throughput', 'metrics', 'ci95'):
+            summary.pop(field, None)
+
+
+def Set_ResultFields(run, scores, sample_counts):
+    summary = run.get('summary') or {}
+    settings = run.get('settings') or {}
+    run.update(size=settings.get('size') or summary.get('requested_total') or summary.get('total') or settings.get('runs'),
+               method_id=summary.get('method_id'), thinking=summary.get('thinking') or settings.get('thinking'),
+               sample_count=sample_counts['sample_count'], successful_samples=sample_counts['successful_samples'])
+    if not Has_Result(run):
+        Hide_UnfinishedMetrics(run)
+        scores = [{**score, 'percent': None, 'extra': {
+            key: value for key, value in (score['extra'] or {}).items()
+            if key not in ('ci95', 'metrics', 'percent', 'score')
+        }} for score in scores] if run['status'] == 'interrupted' else []
+    run['score'] = scores[0]['percent'] if len(scores) == 1 else None
+    return scores
+
 
 FILTERS = ['kind', 'engine', 'family', 'quantisation', 'gpu_mode', 'host', 'status', 'source', 'model_family', 'shared']
 
@@ -53,8 +88,10 @@ def Build_RunFilter(params):
         where.append(f'({RAM_EXPR}) = ANY(%s)')
         values.append([v for v in params['ram'].split(',') if v])
     if params.get('user'):   # who queued the run (jobs.created_by_id, matched on the user's name), a substring match; runs without a job never match
-        where.append('job_id IN (SELECT id FROM jobs WHERE created_by_id IN (SELECT id FROM users WHERE concat_ws(' ', username, display_name) ILIKE %s))')
+        where.append(USER_FILTER_SQL)
         values.append(f"%{params['user']}%")
+    if params.get('excluded') in ('true', 'false'):
+        where.append('exclusion_reason IS ' + ('NOT NULL' if params['excluded'] == 'true' else 'NULL'))
     if params.get('tag'):
         where.append('tags && %s')
         values.append([v for v in params['tag'].split(',') if v])
@@ -95,7 +132,7 @@ TEST_EXPR = ("coalesce(settings->>'test', CASE kind WHEN 'quality' THEN 'quality
              "WHEN 'agent' THEN CASE WHEN settings->>'harness' = 'cli' THEN 'agent.cli ' || coalesce(settings->>'cli', '') || ' ' || coalesce(settings->>'task', '') ELSE 'agent.terminalbench' END "
              "WHEN 'speed' THEN 'speed, ' || coalesce(settings->>'prompt_tokens_target', 'short') || ' token prompt' ELSE kind END)")
 LIST_COLUMNS = ('id, kind, status, source, host_name, engine, engine_version, family, model, quantisation, gpu_mode, context, prompt_tokens, '
-                'tags, started_at, finished_at, summary, job_id, model_family, model_series, concurrent_models, concurrent_group, legacy, held, ' + TEST_EXPR + ' AS test')
+                'tags, started_at, finished_at, summary, job_id, model_family, model_series, concurrent_models, concurrent_group, legacy, held, exclusion_reason, note, ' + TEST_EXPR + ' AS test')
 
 
 async def Get_Runs(conn, params, limit=100, offset=0):
@@ -105,13 +142,19 @@ async def Get_Runs(conn, params, limit=100, offset=0):
     direction = 'ASC' if params.get('dir') == 'asc' else 'DESC'
     total = (await (await conn.execute(f'SELECT count(*) AS n FROM runs WHERE {where}', values)).fetchone())['n']
     rows = await (await conn.execute(
-        f"""SELECT r.*, {THROTTLED_RUN} AS throttled
+        f"""SELECT r.*, {THROTTLED_RUN} AS throttled, sc.*,
+                (SELECT jsonb_agg(to_jsonb(q) - 'run_id' ORDER BY q.set_name) FROM quality_scores q WHERE q.run_id = r.id) AS quality
             FROM (SELECT {LIST_COLUMNS}, settings, jsonb_build_object('gpus', hardware->'gpus') AS hardware
                   FROM runs WHERE {where}
                   ORDER BY {sort} {direction} NULLS LAST, id LIMIT %s OFFSET %s) r
+            CROSS JOIN LATERAL (
+                SELECT count(*) AS sample_count, count(*) FILTER (WHERE ok) AS successful_samples
+                FROM samples s WHERE s.run_id = r.id AND s.phase = 'measured'
+            ) sc
             ORDER BY {sort} {direction} NULLS LAST, id""",
         values + [min(limit, 5000), offset])).fetchall()
     for row in rows:
+        row['quality'] = Set_ResultFields(row, row['quality'] or [], row)
         row.pop('settings')
         row.pop('hardware')
     return total, rows

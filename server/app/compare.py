@@ -9,6 +9,9 @@ Speed: two runs are compared only on the same hardware with the same prompt and 
 interval from the log samples, Welch's t), with an equivalence margin of 10%.
 """
 import math
+from .Get_RunIdentity import Get_EngineKey, Get_GpuKey, Get_LoadKey, Get_MachineKey, Get_SetupKey, Get_SpeedProtocol
+from .queries import Has_Result, VALID_QUALITY_SQL
+
 import statistics
 
 QUALITY_MARGIN = (0.8, 1.25)
@@ -74,7 +77,7 @@ async def Get_Answers(conn, run_id):
 
 
 async def Get_Rates(conn, run_id):
-    rows = await (await conn.execute("SELECT decode_tps FROM samples WHERE run_id = %s AND phase = 'measured' AND ok", (run_id,))).fetchall()
+    rows = await (await conn.execute("SELECT decode_tps FROM samples WHERE run_id = %s AND phase = 'measured' AND ok AND decode_tps > 0", (run_id,))).fetchall()
     return [r['decode_tps'] for r in rows]
 
 
@@ -92,8 +95,10 @@ async def Compare_Runs(conn, a, b):
     if a.get('held') or b.get('held'):
         return No("held back until this machine's reference check passes")
     for run in (a, b):
-        if run['status'] != 'complete':
+        if not Has_Result(run):
             return No(f"a run that did not count ({run['status']}) is never compared")
+        if run.get('exclusion_reason'):
+            return No('excluded from comparisons: ' + run['exclusion_reason'])
         if run.get('legacy'):
             return No('legacy results are kept for reference and never compared')
     if a['kind'] != b['kind'] or a['kind'] not in ('quality', 'speed'):
@@ -102,15 +107,19 @@ async def Compare_Runs(conn, a, b):
         if not a.get('host_id') or a['host_id'] != b.get('host_id'):
             return No('quality is compared only between runs from the same identified machine')
         ma, mb = (a['summary'] or {}).get('method_id'), (b['summary'] or {}).get('method_id')
-        if not ma or ma != mb:
+        if not ma or ma != mb or any((a.get('settings') or {}).get(k) != (b.get('settings') or {}).get(k) for k in ('set', 'size')):
             return No('the runs used different test versions or thinking modes, so their questions or settings differ')
+        valid = await (await conn.execute(
+            f"SELECT count(*) AS n FROM runs r WHERE r.id = ANY(%s) AND {VALID_QUALITY_SQL}", (list({a['id'], b['id']}),))).fetchone()
+        if valid['n'] != len({a['id'], b['id']}):
+            return No('a run exceeded the request failure limit')
         return {'kind': 'quality', 'method_id': ma, 'thinking': (a['summary'] or {}).get('thinking', 'off'),
                 **Compare_Paired(await Get_Answers(conn, a['id']), await Get_Answers(conn, b['id']))}
-    sa, sb = a['settings'] or {}, b['settings'] or {}
-    if Get_HardwareKey(a) != Get_HardwareKey(b):
-        return No('speed is compared only on the same hardware')
-    if (sa.get('test'), sa.get('prompt_tokens_target'), sa.get('output_tokens')) != (sb.get('test'), sb.get('prompt_tokens_target'), sb.get('output_tokens')):
-        return No('the speed runs used different tests or prompt and output lengths')
+    if (Get_MachineKey(a), Get_GpuKey(a)) != (Get_MachineKey(b), Get_GpuKey(b)) or Get_HardwareKey(a).split(' | ')[-1] != Get_HardwareKey(b).split(' | ')[-1]:
+        return No('speed is compared only on the same hardware and machine')
+    if (Get_EngineKey(a), a.get('context'), Get_LoadKey(a), Get_SpeedProtocol(a)) != (
+            Get_EngineKey(b), b.get('context'), Get_LoadKey(b), Get_SpeedProtocol(b)):
+        return No('the speed runs used different tests, engines, contexts or load settings')
     return {'kind': 'speed', 'hardware': Get_HardwareKey(a), **context, **Compare_Speed(await Get_Rates(conn, a['id']), await Get_Rates(conn, b['id']))}
 
 
@@ -145,7 +154,11 @@ async def Get_Standings(conn, set_name, thinking='off', host='', hosts=''):
     from .dashboards import Group_QualityResults, Resolve_Selection
     if hosts:
         machines = await Resolve_Selection(conn, hosts)
-        return {'machines': machines, **await Get_HostStandings(conn, [m['id'] for m in machines], set_name, thinking)}
+        parts = [{'host': machine, **await Get_HostStandings(conn, machine['id'], set_name, thinking)} for machine in machines]
+        return {**(parts[0] if parts else {'set': set_name, 'thinking': thinking}), 'machines': machines, 'hosts': parts,
+                'method_id': parts[0]['method_id'] if len({p['method_id'] for p in parts}) == 1 else None,
+                'other_versions': sum(p['other_versions'] for p in parts),
+                'rows': [row for part in parts for row in part['rows']]}
 
     async def Calculate(host_id):
         return await Get_HostStandings(conn, host_id, set_name, thinking)
@@ -155,30 +168,39 @@ async def Get_Standings(conn, set_name, thinking='off', host='', hosts=''):
 
 async def Get_HostStandings(conn, host_id, set_name, thinking):
     """Every model's newest counted result on one set's current test version, each compared question by question with the best."""
-    from .dashboards import COUNTED_QUALITY_SQL, Get_CurrentMethods
+    from .dashboards import COUNTED_QUALITY_SQL, Get_CurrentMethods, IDENTITY_COLUMNS
     from .testcatalog import MMLUPRO_FULL_TITLE, MMLUPRO_SAMPLE_TITLE, PUBLIC_SET_LABEL, PUBLIC_SETS
     metadata = {'public_set_label': PUBLIC_SET_LABEL} if set_name in PUBLIC_SETS else {}
     if set_name == 'mmlupro':
         metadata['set_title'] = MMLUPRO_SAMPLE_TITLE
-    methods, other_versions = await Get_CurrentMethods(conn, host_id, [set_name], thinking)
+    methods, other_versions = await Get_CurrentMethods(conn, host_id, [set_name], thinking, include_size=True)
     method = methods.get(set_name)
     if not method:
         return {**metadata, 'set': set_name, 'thinking': thinking, 'method_id': None, 'rows': [], 'other_versions': other_versions}
-    rows = await (await conn.execute(
-        f"""SELECT DISTINCT ON (r.host_id, lower(r.family), lower(r.quantisation), r.engine) r.id, r.family, r.quantisation, r.engine, r.host_name, r.gpu_mode,
+    method, size = method
+    candidates = await (await conn.execute(
+        f"""SELECT {IDENTITY_COLUMNS},
                   q.correct, q.total, q.percent, q.extra->'truncated' AS truncated, q.extra->'unreadable' AS unreadable,
-                  q.extra->'ci95' AS ci95, q.extra->'metrics' AS metrics, r.finished_at, r.settings->>'sample' AS sample
+                  q.extra->'ci95' AS ci95, q.extra->'metrics' AS metrics, r.settings->>'sample' AS sample
            FROM runs r JOIN quality_scores q ON q.run_id = r.id
-           WHERE r.host_id = ANY(%s) AND {COUNTED_QUALITY_SQL} AND q.set_name = %s AND r.summary->>'method_id' = %s
+           WHERE r.host_id = %s AND {COUNTED_QUALITY_SQL} AND q.set_name = %s AND r.summary->>'method_id' = %s
+             AND q.total = %s AND q.percent IS NOT NULL
              AND coalesce(r.summary->>'thinking', 'off') = %s
-           ORDER BY r.host_id, lower(r.family), lower(r.quantisation), r.engine, r.finished_at DESC""", (host_id if isinstance(host_id, list) else [host_id], set_name, method, thinking))).fetchall()
+           ORDER BY r.finished_at DESC NULLS LAST, r.id""", (host_id, set_name, method, size, thinking))).fetchall()
+    setups = {}
+    for row in candidates:
+        setups.setdefault(Get_SetupKey(row), row)
+    rows = list(setups.values())
+    for row in rows:
+        for field in ('hardware', 'settings', 'tags', 'concurrent_group'):
+            row.pop(field)
     rows.sort(key=lambda r: -(r['percent'] or 0))
     if rows:
         if set_name == 'mmlupro' and rows[0]['sample'] == 'full':
             metadata['set_title'] = MMLUPRO_FULL_TITLE
         best = await Get_Answers(conn, rows[0]['id'])
-        rows[0]['versus_best'] = {'verdict': 'best'}
-        for row in rows[1:]:
-            row['versus_best'] = Compare_Paired(best, await Get_Answers(conn, row['id']))
+        rows[0].update(versus_best={'verdict': 'best'}, rank=1)
+        for rank, row in enumerate(rows[1:], 2):
+            row.update(versus_best=Compare_Paired(best, await Get_Answers(conn, row['id'])), rank=rank)
     return {**metadata, 'set': set_name, 'thinking': thinking, 'method_id': method, 'rows': rows, 'other_versions': other_versions,
-            'note': f'Each model is compared with the best {"of these machines" if isinstance(host_id, list) else "on this machine"} on the same questions. "Too close to call" means this number of questions cannot separate them.'}
+            'note': 'Each setup is compared with the best on its machine on the same questions. "Too close to call" means this number of questions cannot separate them.'}

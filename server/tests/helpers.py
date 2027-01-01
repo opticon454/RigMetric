@@ -31,7 +31,7 @@ async def Run_App(app):
 
 
 async def Add_TestRun(pool, kind='speed', family='fam', quant='Q4', tps=100.0, status='complete', host='H1', tags=('Coding',), vram_mib=None,
-                       prompt_tokens=256, gpu_mode='a5000', engine='Momoe', scores=None, finished=None, host_id=None, settings=None, summary=None, identify=True):
+                       prompt_tokens=256, gpu_mode='a5000', engine='Momoe', scores=None, finished=None, host_id=None, settings=None, summary=None, identify=True, speed_samples=2):
     summary = {**({'medians': {'decode_tokens_per_second': tps, 'prefill_tokens_per_second': tps * 3, 'request_seconds': 1.0}} if tps is not None else {}),
                **({'method_id': 'test-method'} if kind == 'quality' else {}), **(summary or {})}   # quality is ranked within one test version
     raw = {'allocated_vram_mib': {'GPU-a': vram_mib}} if vram_mib else None
@@ -46,6 +46,9 @@ async def Add_TestRun(pool, kind='speed', family='fam', quant='Q4', tps=100.0, s
             """INSERT INTO runs (kind, status, source, host_id, host_name, engine, family, quantisation, gpu_mode, prompt_tokens, tags, summary, raw, finished_at, settings)
                VALUES (%s, %s, 'live', %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, COALESCE(%s, now()), %s) RETURNING id""",
             (kind, status, host_id, host, engine, family, quant, gpu_mode, prompt_tokens, list(tags), Jsonb(summary), Jsonb(raw) if raw else None, finished, settings_val))).fetchone()
+        if kind == 'speed' and tps is not None:
+            await conn.execute("""INSERT INTO samples (run_id, seq, phase, ok, decode_tps)
+                SELECT %s, seq, 'measured', true, %s FROM generate_series(1, %s) AS seq""", (row['id'], tps, speed_samples))
         for name, percent in (scores or {}).items():
             await conn.execute('INSERT INTO quality_scores (run_id, set_name, correct, total, percent) VALUES (%s, %s, %s, 100, %s)', (row['id'], name, percent, percent))
         await conn.commit()

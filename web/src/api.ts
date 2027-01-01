@@ -33,6 +33,7 @@ export interface Run {
   id: string; kind: string; test?: string; status: string; source: string; host_name: string | null; host_id?: string | null; engine: string | null; engine_version: string | null
   family: string | null; model: string | null; quantisation: string | null; gpu_mode: string | null; context: number | null; prompt_tokens: number | null
   tags: string[]; started_at: string | null; finished_at: string | null; summary: Record<string, any> & { validity?: { status: string; reasons?: string[] | null } }; job_id: string | null; legacy: boolean
+  exclusion_reason?: string | null; note?: string | null; size?: number | null; score?: number | null; method_id?: string | null; thinking?: Thinking; sample_count?: number
   telemetry_summary?: TelemetrySummary; throttled?: boolean
   hardware?: { gpus?: { name?: string }[] }
   model_family?: string; model_series?: string; concurrent_models?: number; concurrent_group?: string
@@ -82,7 +83,7 @@ export interface Standings {
   set: string; thinking: Thinking; method_id: string | null; other_versions: number; note?: string; public_set_label?: string; set_title?: string
   rows: {
     id: string; family: string | null; quantisation: string | null; engine: string | null; host_name: string | null; gpu_mode: string | null
-    correct: number; total: number; percent: number; ci95: Interval | null; finished_at: string | null
+    rank: number; context: number | null; engine_version: string | null; correct: number; total: number; percent: number; ci95: Interval | null; finished_at: string | null
     truncated?: number | null; unreadable?: number | null
     versus_best: { verdict: 'best' } | PairedComparison
   }[]
@@ -99,11 +100,12 @@ export interface RunSettings extends Record<string, any> {
 export interface Summary { count: number; avg: number; min: number; max: number; p99: number; p90: number; p50: number; std: number }
 export interface Point { host?: string; cloud?: boolean; family: string; quantisation: string; tps: number; quality?: number; runs: number; machines: number; setups?: { host: string; gpus: string }[]; memory_gb: number | null; bucket: string; tags: string[]; frontier_rank?: number; quality_runs?: number; quality_sets?: number; run_id?: string | null }
 export interface QualitySource {
-  run_id: string; set_name: string; engine: string | null; gpu_mode: string; quantisation: string | null
+  run_id: string; set_name: string; engine: string | null; engine_version: string | null; context: number | null; gpu_mode: string; quantisation: string | null
   thinking: Thinking; method_id: string; question_count: number; percent: number; finished_at: string | null
 }
 export interface RelatedQuality {
-  reason: 'other_gpu' | 'other_version' | 'other_thinking' | 'other_quantisation' | 'insufficient_sets' | 'not_tested'
+  reason: 'direct' | 'other_setup' | 'other_gpu' | 'other_version' | 'other_thinking' | 'other_quantisation' | 'insufficient_sets' | 'other_test' | 'excluded' | 'ineligible' | 'invalid' | 'not_tested'
+  differences?: string[]
   sources: QualitySource[]
   score?: number; sets?: number; runs?: number
 }
@@ -112,7 +114,7 @@ export interface TradeoffMember {
   quality_engines?: (string | null)[]
   speed_runs: { id: string; tps: number; engine: string | null; finished_at: string | null }[]
 }
-export interface TradeoffPoint extends Point { point_id: string; run_id: string; members: TradeoffMember[]; related_quality?: RelatedQuality }
+export interface TradeoffPoint extends Point { point_id: string; run_id: string; members: TradeoffMember[]; rankable?: boolean; context?: number | null; engine_version?: string | null; speculation?: string | null; related_quality?: RelatedQuality }
 export interface Tradeoff { host?: Pick<QualityHost, 'id' | 'name'>; machines?: Pick<QualityHost, 'id' | 'name'>[]; points: TradeoffPoint[]; unscored: TradeoffPoint[]; frontier: TradeoffPoint[]; cards: { title: string; point: TradeoffPoint }[]; sets: string[]; footnote: string; min_sets?: number; shared_excluded?: number; thinking: Thinking; methods: Record<string, string>; other_versions: number }
 export interface Host {
   id: string; name: string; os: string | null; arch: string | null; status: string; last_seen: string | null; hardware: Record<string, any>
